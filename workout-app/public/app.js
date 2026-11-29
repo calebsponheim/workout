@@ -317,7 +317,8 @@ function updateRest() {
   const left=rest.end-Date.now();
   const text=byId("rest-text"), bar=byId("rest-bar");
   if(!text) return;
-  text.textContent=left>0?`Rest ${clock(left)}`:"Rest done";
+  // Digits get fixed-width cells (the pixel font has proportional figures).
+  text.innerHTML=left>0?`Rest ${clock(left).replace(/[\d:]/g,ch=>`<span class="${ch===":"?"c":"d"}">${ch}</span>`)}`:"Rest done";
   if(left<=0&&!rest.beeped) {rest.beeped=true;beep();}
   bar.style.transform=`scaleX(${Math.max(0,left/rest.total)})`;
   byId("rest").classList.toggle("over",left<=0);

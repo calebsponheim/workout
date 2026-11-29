@@ -3,11 +3,11 @@
    One ink color at four luminance tiers, plus tier 5 = inverted cutout.
      data-display="el"   electroluminescent amber on black (dark)
      data-display="eink" charcoal pigment on matte gray (light)
-   Bitmap font on an 11 px design grid. Sizes are multiples of 11/3 px so one
-   font pixel = 4/5/6/10 device pixels on 3x iPhones: crisp, visibly pixelated.
+   Geist Pixel (Square), font pixel = 0.075 em. Sizes are multiples of 40/9 px so
+   one font pixel = 3/4/5/8 device pixels on 3x iPhones: crisp, finely pixelated.
    No glow, grain or motion: clarity first.
    ========================================================================== */
-@font-face{font-family:"Departure Mono";src:url(/fonts/DepartureMono-Regular.woff2) format("woff2");font-display:block}
+@font-face{font-family:"Geist Pixel";src:url(/fonts/GeistPixel-Square.woff2) format("woff2");font-display:block}
 :root,:root[data-display=eink]{
   color-scheme:light;
   --ink:16,19,21;
@@ -21,14 +21,14 @@
 :root[data-display=el]{color-scheme:dark;--ink:255,176,0;--bg:#000;--t1:rgba(var(--ink),.22);--t2:rgba(var(--ink),.64);--t3:rgba(var(--ink),.88);--wash:rgba(var(--ink),.1)}
 @media (prefers-color-scheme:dark){:root:not([data-display]){color-scheme:dark;--ink:255,176,0;--bg:#000;--t1:rgba(var(--ink),.22);--t2:rgba(var(--ink),.64);--t3:rgba(var(--ink),.88);--wash:rgba(var(--ink),.1)}}
 :root{
-  --s:14.667px;  /* 4 device px per font pixel */
-  --m:18.333px;  /* 5 */
-  --l:22px;      /* 6 */
-  --xl:36.667px; /* 10 */
-  --px:calc(4px / 3); /* one font pixel at --s: borders sit on the same grid */
-  --hatch:repeating-linear-gradient(-45deg,var(--t4) 0 2px,transparent 2px 6px);
-  --hatch-soft:repeating-linear-gradient(-45deg,var(--t2) 0 1.333px,transparent 1.333px 6px);
-  font:var(--s)/1.5 "Departure Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  --s:13.333px;  /* 3 device px per font pixel */
+  --m:17.778px;  /* 4 (also iOS no-zoom minimum for inputs) */
+  --l:22.222px;  /* 5 */
+  --xl:35.556px; /* 8 */
+  --px:1px;      /* one font pixel at --s: borders sit on the same grid */
+  --hatch:repeating-linear-gradient(-45deg,var(--t4) 0 2px,transparent 2px 5px);
+  --hatch-soft:repeating-linear-gradient(-45deg,var(--t2) 0 1px,transparent 1px 5px);
+  font:var(--s)/1.5 "Geist Pixel",ui-monospace,"SF Mono",Menlo,monospace;
   font-synthesis:none;
   font-variant-numeric:tabular-nums;
 }
@@ -148,8 +148,8 @@ progress::-moz-progress-bar{background:var(--hatch)}
 .rir button,.seg button{min-width:0;min-height:44px;color:var(--t3);font-size:var(--m)}
 .rir button+button,.seg button+button{border-left:var(--px) solid var(--t1)}
 .rir button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--t4);color:var(--bg)}
-.seg{grid-template-columns:9em repeat(3,minmax(0,1fr))}
-.seg.n2{grid-template-columns:9em repeat(2,minmax(0,1fr))}
+.seg{grid-template-columns:8em repeat(3,minmax(0,1fr))}
+.seg.n2{grid-template-columns:8em repeat(2,minmax(0,1fr))}
 .seg button{font-size:var(--s)}
 .card-tools{display:flex;flex-wrap:wrap;gap:0 16px;margin-top:4px}
 .text-button{padding:0 2px;color:var(--t3)}
@@ -191,6 +191,8 @@ body.typing .dock{display:none}
 .rest{position:relative;flex:1;max-width:260px;min-height:50px;border:var(--px) solid var(--t3);padding:var(--px);color:var(--t4);font-size:var(--l)}
 .rest-bar{position:absolute;inset:var(--px);background:var(--hatch-soft);transform-origin:left;transition:transform .5s steps(1,end)}
 .rest span:last-child{position:relative;background:var(--bg);padding:0 6px}
+.rest .d{display:inline-block;width:.58em;text-align:center}
+.rest .c{display:inline-block;width:.36em;text-align:center} /* proportional digits: fixed cells stop the countdown jittering */
 .rest.over{background:var(--t4);color:var(--bg)}
 .rest.over span:last-child{background:transparent}
 .button{border:var(--px) solid var(--t3);padding:0 16px;color:var(--t3)}
