@@ -56,3 +56,19 @@ export function normalize(workout) {
   const checkin={knee:check.knee??null,dizzy:check.dizzy??null};
   return {id:workout.id,date:workout.date,label:config.label,phase:config.phase,week:config.week,finishedAt:new Date(workout.finishedAt).toISOString(),warmup,cooldown,checkin,exercises};
 }
+
+// The athlete-entered content of a stored workout, restricted to the fields `reference`
+// has. Plan-derived text (names, notes) is excluded because it changes between versions.
+function entered(w, reference) {
+  const optional = key => key in reference ? {[key]:w[key]} : {};
+  return {finishedAt:w.finishedAt, ...optional("checkin"), ...optional("warmup"), ...optional("cooldown"),
+    exercises:w.exercises.map((e, i) => ({id:e.id, skipped:e.skipped, rir:e.rir, targetWeight:e.targetWeight, targetReps:e.targetReps, sets:e.sets,
+      ...("warmups" in (reference.exercises[i] ?? {}) ? {warmups:e.warmups} : {})}))};
+}
+
+// True when `incoming` (normalized) is a retry of `stored`: same id and the same entered
+// data, even if `stored` was written by an older normalize with fewer fields.
+export function isRetryOf(stored, incoming) {
+  if (stored?.id !== incoming.id || !Array.isArray(stored.exercises) || stored.exercises.length !== incoming.exercises.length) return false;
+  return JSON.stringify(entered(stored, stored)) === JSON.stringify(entered(incoming, stored));
+}

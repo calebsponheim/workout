@@ -12,7 +12,7 @@ Personal training system for a 15-week concurrent strength + half-marathon block
 | `workout-app/public/theme.js` | EL / e-ink display toggle. |
 | `workout-app/tools/make-icons.py` | Regenerates the app icons (`python3 -I tools/make-icons.py`). Flat, opaque, full-bleed: iOS 26 derives its Liquid Glass variants from it. |
 | `workout-app/public/store.js` | IndexedDB wrapper; workouts are saved on the phone first, then synced. |
-| `workout-app/src/index.js` | Worker: Access JWT check, `GET/POST /api/workouts`. A re-POST with the same workout id for a stored date succeeds (idempotent retry); a different id is a 409. |
+| `workout-app/src/index.js` | Worker: Access JWT check, `GET/POST /api/workouts`. A re-POST is a success only if `isRetryOf` (same id **and** same athlete-entered data, compared on the fields the stored copy has); anything else is a 409 and the phone keeps its copy. |
 | `workout-app/src/normalize.js` | Server-side validation/canonicalization of a finished workout against `plan.js`. |
 | `scripts/garmin_sync.py` | Garmin Connect Personal API importer → `metrics/` (stdlib only, Python ≥3.10). Includes per-activity self-rated RPE/feel (detail endpoint), HR zones, pace, training effect. |
 | `workout-app/tools/brief.mjs` | **Next-workout brief** CLI (I/O); rules live in pure `tools/brief-core.mjs` (tested): merges Garmin + logged workouts (D1) + plan into readiness flags. `node workout-app/tools/brief.mjs --sync`. |
@@ -39,7 +39,9 @@ npm test              # node:test suite (normalize + Worker retry/409, plan help
 ## Data model rules (easy to break)
 
 - A workout payload is validated in `src/index.js#normalize` against `prescription(date)`. Any new field on a session or exercise must be added to **both** `plan.js` (creation + `upgrade()` for sessions already stored on phones) **and** `normalize`, or syncs fail with 400.
-- `normalize` output is stored verbatim. Keep it deterministic: rebuild lists from the plan, don't echo arbitrary client fields. Conflicts are decided by workout id, not payload bytes, so adding a field never breaks retries of older saves.
+- `normalize` output is stored verbatim. Keep it deterministic: rebuild lists from the plan, don't echo arbitrary client fields. Conflicts compare athlete-entered data (`src/normalize.js#isRetryOf`), not payload bytes, so adding a field or rewording plan text never breaks retries, while a divergent copy still gets a 409.
+- Local status (`public/store.js#statusFor`/`needsSync`): a finished workout stays queued until the server accepts it; no save may demote it to draft.
+- Brief flags compare raw (unrounded) values; round only for display.
 - Checklists (`warmup`, `cooldown`) are stored as `[{id, done}]` and rebuilt from `warmupFor(date)` / `cooldownFor(date)` on the server. Renaming an item's `id` orphans old history; changing `name`/`dose` is safe.
 - `checkin` = `{knee: none|niggle|pain|null, dizzy: bool|null}`, set in the Finish sheet. Effort (RPE) is *not* duplicated in the app; it comes from the Garmin rating.
 - Ramp-up sets live in `exercise.warmups` (same shape as `sets`) and are excluded from progression and set counts. Suggested weights come from `rampWeights()`; steps that would repeat or exceed the target are hidden.

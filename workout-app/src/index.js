@@ -1,4 +1,4 @@
-import { normalize } from "./normalize.js";
+import { normalize, isRetryOf } from "./normalize.js";
 
 const MAX_PAYLOAD=48_000;
 const decoder=new TextDecoder();
@@ -80,10 +80,13 @@ export default {
         const {meta}=await env.DB.prepare("INSERT INTO workouts (workout_date,workout_id,finished_at,payload) VALUES (?,?,?,?) ON CONFLICT DO NOTHING")
           .bind(workout.date,workout.id,workout.finishedAt,payload).run();
         if(!meta.changes) {
-          // Same workout id = a retry of a save that already landed (possibly stored by an
-          // older normalize with fewer fields), so it succeeds. A different id is a real conflict.
-          const existing=await env.DB.prepare("SELECT workout_id FROM workouts WHERE workout_date=?").bind(workout.date).first();
-          if(existing?.workout_id!==workout.id) return json({error:"A workout for this date is already in History. This copy is still on this phone."},409);
+          // A retry of a save that already landed succeeds, even if the stored copy came from an
+          // older normalize with fewer fields. A different workout, or the same id with different
+          // entered data (e.g. a second tab), is a conflict: the phone keeps its copy.
+          const existing=await env.DB.prepare("SELECT payload FROM workouts WHERE workout_date=?").bind(workout.date).first();
+          let stored=null;
+          try {stored=existing?JSON.parse(existing.payload):null;} catch {}
+          if(!isRetryOf(stored,workout)) return json({error:"A different copy of this workout is already in History. This copy is still on this phone."},409);
         }
         return json({ok:true});
       }

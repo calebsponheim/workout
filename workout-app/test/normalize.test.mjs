@@ -59,3 +59,29 @@ test("an id already used on another date is not reported as saved", async () => 
   db.rows.set("2026-11-23", {workout_id:w.id, payload:"{}"});
   assert.equal((await worker.fetch(post(w), env(db))).status, 409);
 });
+
+test("same id with different entered data (second tab) is a 409, not a silent success", async () => {
+  const db = fakeDB();
+  const a = finishedWorkout();
+  assert.equal((await worker.fetch(post(a), env(db))).status, 200);
+  const b = structuredClone(a);
+  b.exercises[0].sets[1] = {done:true, reps:5, weight:95};
+  b.checkin = {knee:"pain", dizzy:false};
+  assert.equal((await worker.fetch(post(b), env(db))).status, 409);
+});
+
+test("retry of a copy stored with older plan wording still succeeds", async () => {
+  const db = fakeDB();
+  const w = finishedWorkout();
+  const old = normalize(structuredClone(w));
+  old.exercises[0].note = "Controlled lowering. Use a range you can control.";
+  db.rows.set(w.date, {workout_id:w.id, payload:JSON.stringify(old)});
+  assert.equal((await worker.fetch(post(w), env(db))).status, 200);
+});
+
+test("an identical re-POST succeeds", async () => {
+  const db = fakeDB();
+  const w = finishedWorkout();
+  assert.equal((await worker.fetch(post(w), env(db))).status, 200);
+  assert.equal((await worker.fetch(post(w), env(db))).status, 200);
+});

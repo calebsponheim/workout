@@ -25,7 +25,7 @@ export function fakeDB() {
           return {meta:{changes:clash ? 0 : 1}};
         },
         async first() {
-          if (/WHERE workout_date=\?$/.test(sql.trim())) return rows.get(args[0]) ?? null;
+          if (/^SELECT payload FROM workouts WHERE workout_date=\?$/.test(sql.trim())) return rows.get(args[0]) ?? null;
           throw new Error("unexpected query: " + sql);
         },
         async all() {return {results:[...rows.values()].map(r => ({payload:r.payload}))};},

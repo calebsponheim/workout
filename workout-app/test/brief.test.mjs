@@ -95,3 +95,10 @@ test("short baseline is reported instead of silently skipping the check", () => 
   const out = buildBrief({garmin:garmin(nights("2026-12-06", 8)), workouts:[], date:"2026-12-07", now:"2026-12-07"});
   assert.ok(out.data_notes.some(n => /only \d+ baseline days/.test(n)), JSON.stringify(out.data_notes));
 });
+
+test("sleep just under 7 h counts as a marker (no rounding before comparison)", () => {
+  const days = nights("2026-12-06", 40);
+  for (const d of ["2026-12-04", "2026-12-05", "2026-12-06"]) Object.assign(days[d], {sleep_seconds:6.96 * 3600, overnight_hrv_ms:40});
+  const out = buildBrief({garmin:garmin(days), workouts:[], date:"2026-12-07", now:"2026-12-07"});
+  assert.ok(out.flags.some(f => f.level === "amber" && /Recovery strain/.test(f.text) && /sleep/.test(f.text)), JSON.stringify(out.flags));
+});
