@@ -1,4 +1,4 @@
-import { prescription, warmupFor, cooldownFor, KNEE } from "../public/plan.js";
+import { normalize } from "./normalize.js";
 
 const MAX_PAYLOAD=48_000;
 const decoder=new TextDecoder();
@@ -40,60 +40,6 @@ async function signedIn(request, env) {
 function json(data,status=200) {
   return Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 }
-const numberIn=(x,min,max)=>typeof x==="number" && Number.isFinite(x) && x>=min && x<=max;
-const integerIn=(x,min,max)=>Number.isInteger(x) && numberIn(x,min,max);
-
-// Rebuild a checklist from the plan, keeping only the client's done flags.
-function checklist(items,entries=[]) {
-  if(!Array.isArray(entries)) return null;
-  const done=new Set(entries.filter(item=>item?.done===true).map(item=>item.id));
-  return items.map(({id})=>({id,done:done.has(id)}));
-}
-
-function normalize(workout) {
-  if(typeof workout?.date!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(workout.date) ||
-      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(workout.id) ||
-      !Number.isFinite(Date.parse(workout.finishedAt))) return null;
-  const config=prescription(workout.date);
-  if(!config.exercises.length || !Array.isArray(workout.exercises) || workout.exercises.length!==config.exercises.length) return null;
-  let logged=0;
-  const exercises=workout.exercises.map((entry,i)=>{
-    const planned=config.exercises[i];
-    const variants=[planned,planned.alternate].filter(Boolean);
-    const standard=variants.find(exercise=>exercise.id===entry?.id);
-    if(!standard || !Array.isArray(entry.sets) || entry.sets.length!==standard.count ||
-      !integerIn(entry.targetReps,standard.min,standard.max) ||
-      !(entry.targetWeight===null || numberIn(entry.targetWeight,0,2000)) ||
-      !(entry.rir===null || integerIn(entry.rir,0,10)) || typeof entry.skipped!=="boolean") return null;
-    const sets=entry.sets.map(set=>{
-      if(set?.done===false) return {done:false,reps:null,weight:null};
-      if(set?.done!==true || entry.skipped || !integerIn(set.reps,1,3600) ||
-         (standard.unit==="lb" && !numberIn(set.weight,0,2000))) return null;
-      logged++;
-      return {done:true,reps:set.reps,weight:standard.unit==="lb"?set.weight:null};
-    });
-    if(sets.includes(null)) return null;
-    const ramp=entry.warmups??[];
-    if(!Array.isArray(ramp) || ramp.length>standard.ramp.length) return null;
-    const warmups=ramp.map(set=>{
-      if(set?.done!==true) return {reps:integerIn(set?.reps,1,50)?set.reps:null,weight:null,done:false};
-      if(!integerIn(set.reps,1,50) || (standard.unit==="lb" && !numberIn(set.weight,0,2000))) return null;
-      return {reps:set.reps,weight:standard.unit==="lb"?set.weight:null,done:true};
-    });
-    if(warmups.includes(null)) return null;
-    const {alternate,ramp:_ramp,...exercise}=standard;
-    return {...exercise,sets,warmups,rir:entry.rir,skipped:entry.skipped,targetReps:entry.targetReps,targetWeight:entry.targetWeight};
-  });
-  if(!logged || exercises.includes(null)) return null;
-  const warmup=checklist(warmupFor(workout.date),workout.warmup);
-  const cooldown=checklist(cooldownFor(workout.date),workout.cooldown);
-  if(!warmup || !cooldown) return null;
-  const check=workout.checkin??{};
-  if(typeof check!=="object" || !(check.knee==null || KNEE.includes(check.knee)) || !(check.dizzy==null || typeof check.dizzy==="boolean")) return null;
-  const checkin={knee:check.knee??null,dizzy:check.dizzy??null};
-  return {id:workout.id,date:workout.date,label:config.label,phase:config.phase,week:config.week,finishedAt:new Date(workout.finishedAt).toISOString(),warmup,cooldown,checkin,exercises};
-}
-
 async function readBody(request) {
   if(!request.body) return null;
   const reader=request.body.getReader();
@@ -134,8 +80,10 @@ export default {
         const {meta}=await env.DB.prepare("INSERT INTO workouts (workout_date,workout_id,finished_at,payload) VALUES (?,?,?,?) ON CONFLICT DO NOTHING")
           .bind(workout.date,workout.id,workout.finishedAt,payload).run();
         if(!meta.changes) {
-          const existing=await env.DB.prepare("SELECT payload FROM workouts WHERE workout_date=? AND workout_id=?").bind(workout.date,workout.id).first();
-          if(existing?.payload!==payload) return json({error:"A workout for this date is already in History. This copy is still on this phone."},409);
+          // Same workout id = a retry of a save that already landed (possibly stored by an
+          // older normalize with fewer fields), so it succeeds. A different id is a real conflict.
+          const existing=await env.DB.prepare("SELECT workout_id FROM workouts WHERE workout_date=?").bind(workout.date).first();
+          if(existing?.workout_id!==workout.id) return json({error:"A workout for this date is already in History. This copy is still on this phone."},409);
         }
         return json({ok:true});
       }

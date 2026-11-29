@@ -127,6 +127,10 @@ export function targetFor(exercise, date, history) {
     warmups:(exercise.ramp||[]).map(()=>({reps:null,weight:null,done:false})),
   };
 }
+// Logged exercise with no last-set RIR yet: progression needs it, so the card stays open.
+export const rirDue = ex => !ex.skipped && ex.sets.every(set => set.done) && ex.rir === null;
+// Default weight for unlogged set n: the last weight actually used earlier in this exercise, else the target.
+export const carriedWeight = (ex, n) => ex.sets.slice(0, n).filter(set => set.done).at(-1)?.weight ?? ex.targetWeight;
 const checklist = items => items.map(({id})=>({id,done:false}));
 // Fill in fields added after a session was first stored on the phone.
 export function upgrade(session) {

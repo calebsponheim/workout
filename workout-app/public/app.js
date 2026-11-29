@@ -1,4 +1,4 @@
-import {today,move,formatDate,prescription,nextLift,makeSession,makeExercise,upgrade,warmupFor,cooldownFor,rampWeights,KNEE,START} from "./plan.js";
+import {today,move,formatDate,prescription,nextLift,makeSession,makeExercise,upgrade,warmupFor,cooldownFor,rampWeights,carriedWeight,rirDue,KNEE,START} from "./plan.js";
 import * as disk from "./store.js";
 
 const byId=id=>document.getElementById(id);
@@ -36,10 +36,6 @@ const clock=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return `${Math.floor(s/6
 const lists=()=>({warmup:warmupFor(active.date),cooldown:cooldownFor(active.date)});
 const checked=list=>active[list].filter(item=>item.done).length;
 const exerciseDone=ex=>ex.skipped||ex.sets.every(set=>set.done);
-// Logged exercise with no last-set RIR yet: progression needs it, so hold the card open.
-const rirDue=ex=>!ex.skipped&&ex.sets.every(set=>set.done)&&ex.rir===null;
-// Default weight for an unlogged set: the last weight actually used in this exercise, else the target.
-const carriedWeight=(ex,n)=>ex.sets.slice(0,n).filter(set=>set.done).at(-1)?.weight??ex.targetWeight;
 const plural=(n,word)=>`${n} ${word}${n===1?"":"s"}`;
 const shortDate=day=>formatDate(day,{weekday:"short",month:"short",day:"numeric"});
 const inProgress=()=>pane==="today"&&active&&!active.finishedAt&&active.exercises.length>0&&(countDone(active)>0||checked("warmup")>0);
