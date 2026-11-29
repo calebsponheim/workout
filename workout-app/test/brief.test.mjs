@@ -53,3 +53,25 @@ test("recovery strain needs two markers for a yellow-light", () => {
   const out = buildBrief({garmin:garmin(days), workouts:[], date:"2026-12-04", now:"2026-12-04"});
   assert.ok(out.flags.some(f => f.level === "amber" && /Recovery strain/.test(f.text)), JSON.stringify(out.flags));
 });
+
+test("stale overnight data doesn't hide current runs", () => {
+  const run = (date, mi) => ({date, type:"running", group:"running", distance_m:mi * 1609.344, multisport_parent:false});
+  const activities = Object.fromEntries(["2026-12-01", "2026-12-03", "2026-12-05", "2026-12-06"].map((d, i) => [i, run(d, 5)]));
+  const out = buildBrief({garmin:garmin(nights("2026-11-30", 40), activities), workouts:[], date:"2026-12-07", now:"2026-12-07"});
+  assert.equal(out.running.last7_mi, 20);
+  assert.equal(out.running.runs.length, 4);
+});
+
+test("running window counts seven full days before the brief date", () => {
+  const run = (date) => ({date, type:"running", group:"running", distance_m:1609.344, multisport_parent:false});
+  const activities = Object.fromEntries(Array.from({length:7}, (_, i) => [i, run(move("2026-12-06", -i))]));
+  const out = buildBrief({garmin:garmin(nights("2026-12-07", 40), activities), workouts:[], date:"2026-12-07", now:"2026-12-07"});
+  assert.equal(out.running.runs.length, 7);
+});
+
+test("a >15% mileage jump flags even on a small base", () => {
+  const run = (date, mi) => ({date, type:"running", group:"running", distance_m:mi * 1609.344, multisport_parent:false});
+  const activities = {a:run("2026-11-26", 5), b:run("2026-12-03", 6.5)};
+  const out = buildBrief({garmin:garmin(nights("2026-12-06", 40), activities), workouts:[], date:"2026-12-07", now:"2026-12-07"});
+  assert.ok(out.flags.some(f => /Mileage up 30%/.test(f.text) && /no leg-load increases/.test(f.text)), JSON.stringify(out.flags));
+});

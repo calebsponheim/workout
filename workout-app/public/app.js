@@ -1,5 +1,6 @@
 import {today,move,formatDate,prescription,nextLift,makeSession,makeExercise,upgrade,warmupFor,cooldownFor,rampWeights,carriedWeight,rirDue,KNEE,START} from "./plan.js";
 import * as disk from "./store.js";
+import {wakeController} from "./wake.js";
 
 const byId=id=>document.getElementById(id);
 let current=today();
@@ -16,7 +17,6 @@ let inFlight;
 let diskFailed=false;
 let rest=null;            // {end, total, beeped} for the running rest timer
 let restTick;
-let wake=null;            // screen wake lock while a workout is in progress
 let audio;                // AudioContext, created on first tap (iOS requires a gesture)
 const pref=(key,fallback)=>{try{return localStorage.getItem(key)??fallback;}catch{return fallback;}};
 let sound=pref("restSound","on")==="on";
@@ -40,15 +40,9 @@ const plural=(n,word)=>`${n} ${word}${n===1?"":"s"}`;
 const shortDate=day=>formatDate(day,{weekday:"short",month:"short",day:"numeric"});
 const inProgress=()=>pane==="today"&&active&&!active.finishedAt&&active.exercises.length>0&&(countDone(active)>0||checked("warmup")>0);
 
-async function updateWake() {
-  const want=inProgress()&&document.visibilityState==="visible";
-  try {
-    if(want&&!wake&&navigator.wakeLock) {
-      wake=await navigator.wakeLock.request("screen");
-      wake.addEventListener("release",()=>{wake=null;});
-    } else if(!want&&wake) {await wake.release();wake=null;}
-  } catch {wake=null;}
-}
+// Screen stays on while a workout is in progress on Today (rest timer stays visible).
+const wake=wakeController(()=>navigator.wakeLock.request("screen"),()=>inProgress()&&document.visibilityState==="visible");
+const updateWake=()=>wake.update();
 
 function unlockAudio() {
   if(!audio&&window.AudioContext) {
@@ -527,6 +521,7 @@ byId("today-view").addEventListener("click",async event=>{
     const list=data.all;
     lists()[list].forEach((x,k)=>{if(!x.optional) active[list][k].done=true;});
     void saveLocal(active);
+    void updateWake();
     announce(list==="warmup"?"Warm-up checked.":"Cool-down checked.");
     if(list==="warmup"&&advance(list)) return;
     renderToday();

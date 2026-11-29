@@ -4,7 +4,7 @@
   "description": "",
   "scripts": {
     "dev": "node tools/local-config.mjs && wrangler dev --config wrangler.local.json --ip 127.0.0.1 --var LOCAL_PREVIEW:1 --persist-to \"$HOME/.cache/workout-wrangler\"",
-    "check": "node --check public/app.js && node --check public/plan.js && node --check public/theme.js && node --check src/index.js && node --check src/normalize.js && node --check tools/brief.mjs && node --check tools/brief-core.mjs",
+    "check": "node --check public/app.js && node --check public/plan.js && node --check public/theme.js && node --check src/index.js && node --check src/normalize.js && node --check tools/brief.mjs && node --check tools/brief-core.mjs && node --check public/wake.js",
     "db:local": "wrangler d1 migrations apply DB --local --persist-to \"$HOME/.cache/workout-wrangler\"",
     "deploy": "wrangler deploy",
     "brief": "node tools/brief.mjs --sync",

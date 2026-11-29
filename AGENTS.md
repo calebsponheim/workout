@@ -54,7 +54,7 @@ npm test              # node:test suite (normalize + Worker retry/409, plan help
 - Two displays, set as `data-display` on `<html>` by `public/theme.js` (blocking classic script, so no flash; CSP forbids inline scripts): `el` = amber phosphor on black; `eink` = charcoal on matte gray. The header `DISP` button toggles and saves the choice in `localStorage`; otherwise the system setting applies. Define tokens in both theme blocks in `styles.css`.
 - Inputs stay ≥16px font size, or iOS Safari zooms on focus.
 - Fonts must be self-hosted (CSP is `'self'`-only) and listed in `sw.js` for offline use.
-- HMI behaviors to keep: later sets default to the last weight actually used; a finished exercise stays open until last-set RIR is tapped; screen wake lock while a workout is in progress; rest-end beep (toggle in the Status sheet); dock hides while typing; banner for unfinished past workouts.
+- HMI behaviors to keep: later sets default to the last weight actually used; a finished exercise stays open until last-set RIR is tapped; screen wake lock while a workout is in progress (`public/wake.js`, serialized + re-checked); rest-end beep (toggle in the Status sheet); dock hides while typing; banner for unfinished past workouts.
 
 ## Advising on workouts
 

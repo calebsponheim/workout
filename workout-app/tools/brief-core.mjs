@@ -58,14 +58,17 @@ export function buildBrief({garmin, workouts, date, now, notes = []}) {
   // Only activities strictly before the brief date (and not after today) count.
   const acts = Object.values(garmin.activities ?? {}).filter(a => !a.multisport_parent && a.date < date && a.date <= now);
   const runsIn = dates => acts.filter(a => dates.includes(a.date) && (a.type === "running" || a.group === "running"));
-  const week = range(end, 7), prior = range(move(end, -7), 7);
+  // Running windows end the day before the brief date (capped at today), independent of
+  // when overnight data stops, so seven full eligible days always count.
+  const runEnd = move(date, -1) < now ? move(date, -1) : now;
+  const week = range(runEnd, 7), prior = range(move(runEnd, -7), 7);
   const runs = runsIn(week), priorRuns = runsIn(prior);
   const miles = rs => round(rs.reduce((s, a) => s + (a.distance_m || 0), 0) / MI, 1);
   const zoneShare = rs => {const z = [0, 0, 0, 0, 0]; rs.forEach(a => (a.hr_zone_seconds || []).forEach((v, i) => z[i] += v)); const t = z.reduce((a, b) => a + b, 0); return t ? z.map(v => Math.round(v / t * 100)) : null;};
   const easyZones = zoneShare(runs.filter(a => ![4, 6].includes(new Date(a.date).getUTCDay())));   // not Thu quality / Sat long
   if (easyZones && easyZones[2] + easyZones[3] + easyZones[4] > 35) flag("amber", `Easy runs ran hot: ${easyZones[2] + easyZones[3] + easyZones[4]}% of easy-run time in Z3+ (target ≲20%). Slow easy days down; protect Thursday quality and Saturday long run.`);
   const m1 = miles(runs), m0 = miles(priorRuns);
-  if (m0 > 0 && m1 > m0 * 1.15 && m1 - m0 > 2) flag("info", `Mileage up ${Math.round((m1 / m0 - 1) * 100)}% week over week (${m0} → ${m1} mi). Don't also add leg volume this week.`);
+  if (m0 > 0 && m1 > m0 * 1.15) flag("info", `Mileage up ${Math.round((m1 / m0 - 1) * 100)}% week over week (${m0} → ${m1} mi). No added leg volume and no leg-load increases this week.`);
   const rated = acts.filter(a => a.date >= move(date, -10) && a.feel != null).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
   const weak = rated.filter(a => a.feel <= 25).length;
   if (weak >= 2) flag("amber", `Felt weak in ${weak} of the last ${rated.length} rated sessions (Garmin feel). Treat as a recovery signal alongside sleep/HRV.`);
