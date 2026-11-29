@@ -10,6 +10,7 @@ Personal training system for a 15-week concurrent strength + half-marathon block
 | `workout-app/public/plan.js` | **Single source of truth** for the program: calendar, sessions, exercises, rep ranges, ramp-up sets, warm-up and cool-down checklists, progression rules. Shared by the browser and the Worker. |
 | `workout-app/public/app.js` | UI: Today (accordion of Warm-up → exercises → Cool-down), History, sync, rest timer. Vanilla JS, no build step. |
 | `workout-app/public/theme.js` | EL / e-ink display toggle. |
+| `workout-app/tools/make-icons.py` | Regenerates the app icons (`python3 -I tools/make-icons.py`). Flat, opaque, full-bleed: iOS 26 derives its Liquid Glass variants from it. |
 | `workout-app/public/store.js` | IndexedDB wrapper; workouts are saved on the phone first, then synced. |
 | `workout-app/src/index.js` | Worker: Access JWT check, `GET/POST /api/workouts`, server-side validation (`normalize`) against `plan.js`. |
 | `scripts/garmin_sync.py` | Garmin Connect Personal API importer → `metrics/` (stdlib only, Python ≥3.10). |
