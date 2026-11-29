@@ -102,3 +102,15 @@ test("sleep just under 7 h counts as a marker (no rounding before comparison)", 
   const out = buildBrief({garmin:garmin(days), workouts:[], date:"2026-12-07", now:"2026-12-07"});
   assert.ok(out.flags.some(f => f.level === "amber" && /Recovery strain/.test(f.text) && /sleep/.test(f.text)), JSON.stringify(out.flags));
 });
+
+const easyRun = (date, zones) => ({date, type:"running", group:"running", distance_m:5000, multisport_parent:false, hr_zone_seconds:zones});
+// 2026-12-01 is a Tuesday (an easy day).
+test("easy-run Z3+ share just over 35% flags (no per-zone rounding)", () => {
+  const out = buildBrief({garmin:garmin(nights("2026-12-06", 40), {a:easyRun("2026-12-01", [648, 0, 352, 0, 0])}), workouts:[], date:"2026-12-07", now:"2026-12-07"});
+  assert.ok(out.flags.some(f => /Easy runs ran hot/.test(f.text)), JSON.stringify(out.flags));
+});
+test("easy-run Z3+ share at or under 35% does not flag, even if per-zone rounding would sum higher", () => {
+  // Z3..Z5 = 34.6% + 0.2% + 0.2% = 35.0% raw; rounding each (35 + 0 + 0) stays 35, raw stays ≤ 35%.
+  const out = buildBrief({garmin:garmin(nights("2026-12-06", 40), {a:easyRun("2026-12-01", [650, 0, 346, 2, 2])}), workouts:[], date:"2026-12-07", now:"2026-12-07"});
+  assert.ok(!out.flags.some(f => /Easy runs ran hot/.test(f.text)), JSON.stringify(out.flags));
+});

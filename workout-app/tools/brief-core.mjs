@@ -74,9 +74,12 @@ export function buildBrief({garmin, workouts, date, now, notes = []}) {
   const runs = runsIn(week), priorRuns = runsIn(prior);
   const meters = rs => rs.reduce((s, a) => s + (a.distance_m || 0), 0);
   const miles = rs => round(meters(rs) / MI, 1);   // display only; compare raw meters
-  const zoneShare = rs => {const z = [0, 0, 0, 0, 0]; rs.forEach(a => (a.hr_zone_seconds || []).forEach((v, i) => z[i] += v)); const t = z.reduce((a, b) => a + b, 0); return t ? z.map(v => Math.round(v / t * 100)) : null;};
-  const easyZones = zoneShare(runs.filter(a => ![4, 6].includes(new Date(a.date).getUTCDay())));   // not Thu quality / Sat long
-  if (easyZones && easyZones[2] + easyZones[3] + easyZones[4] > 35) flag("amber", `Easy runs ran hot: ${easyZones[2] + easyZones[3] + easyZones[4]}% of easy-run time in Z3+ (target ≲20%). Slow easy days down; protect Thursday quality and Saturday long run.`);
+  // Zone shares as raw fractions; the threshold compares the raw Z3+ fraction.
+  const zoneShare = rs => {const z = [0, 0, 0, 0, 0]; rs.forEach(a => (a.hr_zone_seconds || []).forEach((v, i) => z[i] += v)); const t = z.reduce((a, b) => a + b, 0); return t ? z.map(v => v / t) : null;};
+  const easyShare = zoneShare(runs.filter(a => ![4, 6].includes(new Date(a.date).getUTCDay())));   // not Thu quality / Sat long
+  const easyZones = easyShare && easyShare.map(v => Math.round(v * 100));   // display
+  const hot = easyShare && easyShare[2] + easyShare[3] + easyShare[4];
+  if (hot > .35) flag("amber", `Easy runs ran hot: ${Math.round(hot * 100)}% of easy-run time in Z3+ (target ≲20%). Slow easy days down; protect Thursday quality and Saturday long run.`);
   const m1 = miles(runs), m0 = miles(priorRuns);
   const d1 = meters(runs), d0 = meters(priorRuns);
   if (d0 > 0 && d1 > d0 * 1.15) flag("info", `Mileage up ${Math.round((d1 / d0 - 1) * 100)}% week over week (${m0} → ${m1} mi). No added leg volume and no leg-load increases this week.`);
