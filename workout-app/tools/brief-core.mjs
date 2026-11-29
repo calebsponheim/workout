@@ -55,10 +55,11 @@ export function buildBrief({garmin, workouts, date, now, notes = []}) {
   else if (strain.length === 1) flag("info", `One recovery marker off: ${strain[0]}. Proceed as planned; watch warm-up feel.`);
   if (sleep.last != null && sleep.last < 6 && !strain.some(s => s.startsWith("sleep"))) flag("info", `Short sleep last night (${round(sleep.last, 1)} h). Fine to train; if warm-up sets feel heavy, hold loads rather than chase reps.`);
   // Per-metric coverage: a missing metric must be reported, never silently skip its check.
-  if (anchor) for (const [label, m, field] of [["HRV", hrv, "overnight_hrv_ms"], ["Resting HR", rhr, "resting_hr_bpm"], ["Sleep", sleep, "sleep_seconds"]]) {
+  // HRV and resting HR are judged against the baseline; sleep uses an absolute 7 h line.
+  if (anchor) for (const [label, m, field, needsBaseline] of [["HRV", hrv, "overnight_hrv_ms", true], ["Resting HR", rhr, "resting_hr_bpm", true], ["Sleep", sleep, "sleep_seconds", false]]) {
     const recentN = values(recent3, field).length;
     if (!recentN) notes.push(`${label}: no readings in the last 3 nights, so its recovery check is off.`);
-    else if (m.n < 14) notes.push(`${label}: only ${m.n} baseline days (need 14), so its recovery check is off.`);
+    else if (needsBaseline && m.n < 14) notes.push(`${label}: only ${m.n} baseline days (need 14), so its recovery check is off.`);
     else if (recentN < 3) notes.push(`${label}: 3-day value uses ${recentN} of 3 nights.`);
   }
   if (!values(range(end, 7), "weight_kg").length) notes.push("No weigh-ins in the last 7 days: check the Index scale is syncing to this Garmin account.");

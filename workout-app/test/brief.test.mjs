@@ -114,3 +114,11 @@ test("easy-run Z3+ share at or under 35% does not flag, even if per-zone roundin
   const out = buildBrief({garmin:garmin(nights("2026-12-06", 40), {a:easyRun("2026-12-01", [650, 0, 346, 2, 2])}), workouts:[], date:"2026-12-07", now:"2026-12-07"});
   assert.ok(!out.flags.some(f => /Easy runs ran hot/.test(f.text)), JSON.stringify(out.flags));
 });
+
+test("short sleep baseline never claims the (absolute) sleep check is off", () => {
+  const days = nights("2026-12-06", 40, {overnight_hrv_ms:55, resting_hr_bpm:54});
+  for (const d of ["2026-12-04", "2026-12-05", "2026-12-06"]) Object.assign(days[d], {sleep_seconds:6 * 3600, overnight_hrv_ms:40});
+  const out = buildBrief({garmin:garmin(days), workouts:[], date:"2026-12-07", now:"2026-12-07"});
+  assert.ok(out.flags.some(f => /Recovery strain/.test(f.text) && /sleep/.test(f.text)), JSON.stringify(out.flags));
+  assert.ok(!out.data_notes.some(n => /^Sleep: .*check is off/.test(n)), JSON.stringify(out.data_notes));
+});
