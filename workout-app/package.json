@@ -1,0 +1,17 @@
+{
+  "name": "personal-workout-log",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "node tools/local-config.mjs && wrangler dev --config wrangler.local.json --ip 127.0.0.1 --var LOCAL_PREVIEW:1",
+    "check": "node --check public/app.js && node --check public/plan.js && node --check src/index.js",
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "deploy": "wrangler deploy"
+  },
+  "keywords": [],
+  "type": "module",
+  "devDependencies": {
+    "wrangler": "^4.169.1"
+  },
+  "private": true
+}

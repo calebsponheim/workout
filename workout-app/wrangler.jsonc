@@ -1,0 +1,38 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "personal-workout-log",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "upload_source_maps": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "workout.calebsponheim.com",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "personal-workout-log",
+      "database_id": "4a62b4e4-5a5c-4d0f-b0a0-39707c72e4ee"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "vars": {
+    "ACCESS_ISSUER": "https://calebsponheim-ideas.cloudflareaccess.com",
+    "ACCESS_AUD": "00bfbaedb7459a88d48ff3eaee9a43d05a2a1a76298f6d6f62f719bfaebd8bbc"
+  }
+}
