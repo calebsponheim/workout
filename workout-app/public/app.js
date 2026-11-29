@@ -88,7 +88,7 @@ function go(day) {
 }
 
 function syncLabel() {
-  const pending=[...workouts.values()].some(item=>item.status==="pending");
+  const pending=[...workouts.values()].some(disk.needsSync);
   const text=diskFailed?"Not saved":
     network==="auth"?"Sign in to sync":network==="conflict"?"Sync conflict":
     network==="offline"||network==="error"?pending?"On phone":"Offline":
@@ -99,8 +99,8 @@ function syncLabel() {
   element.dataset.status=diskFailed?"error":network;
 }
 
-function saveLocal(workout,status="draft") {
-  const entry={workout:structuredClone(workout),status};
+function saveLocal(workout,requested) {
+  const entry={workout:structuredClone(workout),status:disk.statusFor(workout,requested,workouts.get(workout.date)?.status)};
   workouts.set(workout.date,entry);
   return disk.save(entry).then(()=>{if(diskFailed){diskFailed=false;syncLabel();}return true;},()=>{
     diskFailed=true;
@@ -118,7 +118,7 @@ async function sendPending() {
     let problem="";
     let conflict=false;
     try {
-      for(const entry of [...workouts.values()].filter(item=>item.status==="pending")) {
+      for(const entry of [...workouts.values()].filter(disk.needsSync)) {
         const response=await fetch("/api/workouts",{method:"POST",redirect:"manual",headers:{"Content-Type":"application/json"},body:JSON.stringify(entry.workout)});
         if([0,401,403].includes(response.status)){network="auth";return;}
         if(response.status===409) {conflict=true;problem=(await response.json()).error;continue;}
@@ -331,7 +331,7 @@ function renderHistory() {
   const expanded=new Set([...byId("history-view").querySelectorAll("details[open]")].map(item=>item.dataset.date));
   byId("history-view").innerHTML=`<h1 class="history-title">History</h1>
   ${list.length?list.map(workout=>{
-    const pending=workouts.get(workout.date)?.status==="pending";
+    const pending=workouts.has(workout.date)&&disk.needsSync(workouts.get(workout.date));
     const warm=workout.warmup?.filter(x=>x.done).length??0, cool=workout.cooldown?.filter(x=>x.done).length??0;
     const logged=workout.exercises.filter(ex=>ex.sets.some(s=>s.done));
     const missed=workout.exercises.filter(ex=>!ex.sets.some(s=>s.done)).map(ex=>ex.name);
@@ -372,8 +372,8 @@ function show(view) {
 function checkinFields() {
   const c=active.checkin;
   const seg=(field,value,label)=>`<button type="button" data-checkin="${field}:${value}" aria-pressed="${c[field]===value}">${label}</button>`;
-  return `<div class="seg" style="--n:3" role="group" aria-label="Knee"><span>Knee</span>${KNEE.map(v=>seg("knee",v,v)).join("")}</div>
-    <div class="seg" style="--n:2" role="group" aria-label="Lightheaded"><span>Lightheaded</span>${seg("dizzy",false,"no")}${seg("dizzy",true,"yes")}</div>
+  return `<div class="seg n3" role="group" aria-label="Knee"><span>Knee</span>${KNEE.map(v=>seg("knee",v,v)).join("")}</div>
+    <div class="seg n2" role="group" aria-label="Lightheaded"><span>Lightheaded</span>${seg("dizzy",false,"no")}${seg("dizzy",true,"yes")}</div>
     ${c.dizzy?'<p class="alert">Stop heavy sets when it happens. If it recurs, get it checked before lifting heavy again.</p>':""}`;
 }
 
@@ -385,9 +385,10 @@ function finish() {
   const notes=[remaining?`${remaining} unchecked ${remaining===1?"set":"sets"} won’t be saved.`:"",coolLeft?`Cool-down ${checked("cooldown")}/${active.cooldown.length}.`:""].filter(Boolean).join(" ");
   sheet("Finish workout",`${notes?`<p>${notes}</p>`:""}<div id="checkin">${checkinFields()}</div>
     <div class="dialog-actions">${cancel}<button id="confirm-finish" class="button primary" type="button">Save</button></div>`,close=>{
+    let saving=false;
     byId("checkin").onclick=event=>{
       const button=event.target.closest("[data-checkin]");
-      if(!button) return;
+      if(!button||saving||active.finishedAt) return;
       const [field,raw]=button.dataset.checkin.split(":");
       const value=raw==="true"?true:raw==="false"?false:raw;
       active.checkin[field]=active.checkin[field]===value?null:value;
@@ -396,7 +397,8 @@ function finish() {
       byId("checkin").querySelector(`[data-checkin="${button.dataset.checkin}"]`)?.focus();
     };
     byId("confirm-finish").onclick=async()=>{
-      byId("confirm-finish").disabled=true;
+      saving=true;
+      byId("dialog-body").querySelectorAll("button").forEach(b=>b.disabled=true);
       active.finishedAt=new Date().toISOString();
       const stored=await saveLocal(active,"pending");
       close();
@@ -560,7 +562,7 @@ byId("sync").onclick=()=>{
   const unsynced=[...workouts.values()].some(entry=>entry.status!=="synced"&&entry.workout.finishedAt);
   const status=message||(network==="offline"?"Offline. Finished workouts sync when you reconnect.":unsynced?"Some finished workouts are only on this phone.":"Everything is synced.");
   sheet("Status",`<p>${safe(status)}</p>
-    <div class="seg" style="--n:2" role="group" aria-label="Rest timer sound"><span>Rest sound</span><button type="button" id="sound-on" aria-pressed="${sound}">on</button><button type="button" id="sound-off" aria-pressed="${!sound}">off</button></div>
+    <div class="seg n2" role="group" aria-label="Rest timer sound"><span>Rest sound</span><button type="button" id="sound-on" aria-pressed="${sound}">on</button><button type="button" id="sound-off" aria-pressed="${!sound}">off</button></div>
     <div class="dialog-actions">
       ${!demo&&!unsynced?'<button id="logout" class="button secondary" type="button">Sign out</button>':""}
       <button id="close-dialog" class="button secondary" type="button">Close</button>

@@ -75,3 +75,23 @@ test("a >15% mileage jump flags even on a small base", () => {
   const out = buildBrief({garmin:garmin(nights("2026-12-06", 40), activities), workouts:[], date:"2026-12-07", now:"2026-12-07"});
   assert.ok(out.flags.some(f => /Mileage up 30%/.test(f.text) && /no leg-load increases/.test(f.text)), JSON.stringify(out.flags));
 });
+
+test("mileage just over 15% flags (no rounding before comparison)", () => {
+  const run = (date, mi) => ({date, type:"running", group:"running", distance_m:mi * 1609.344, multisport_parent:false});
+  const activities = {a:run("2026-11-26", 10), b:run("2026-12-03", 11.51)};
+  const out = buildBrief({garmin:garmin(nights("2026-12-06", 40), activities), workouts:[], date:"2026-12-07", now:"2026-12-07"});
+  assert.ok(out.flags.some(f => /Mileage up/.test(f.text)), JSON.stringify(out.flags));
+});
+
+test("fresh sleep but missing HRV/RHR is reported per metric", () => {
+  const days = nights("2026-12-06", 40);
+  for (const d of ["2026-12-04", "2026-12-05", "2026-12-06"]) days[d] = {sleep_seconds:7.5 * 3600};
+  const out = buildBrief({garmin:garmin(days), workouts:[], date:"2026-12-07", now:"2026-12-07"});
+  assert.ok(out.data_notes.some(n => /^HRV: no readings/.test(n)), JSON.stringify(out.data_notes));
+  assert.ok(out.data_notes.some(n => /^Resting HR: no readings/.test(n)));
+});
+
+test("short baseline is reported instead of silently skipping the check", () => {
+  const out = buildBrief({garmin:garmin(nights("2026-12-06", 8)), workouts:[], date:"2026-12-07", now:"2026-12-07"});
+  assert.ok(out.data_notes.some(n => /only \d+ baseline days/.test(n)), JSON.stringify(out.data_notes));
+});

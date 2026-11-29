@@ -23,3 +23,13 @@ async function operation(mode,action) {
 export const all=()=>operation("readonly",store=>store.getAll());
 export const save=entry=>operation("readwrite",store=>store.put({...entry,date:entry.workout.date}));
 export const clear=()=>operation("readwrite",store=>store.clear());
+
+// Local entry status. A finished workout is never demoted to draft by a later save;
+// only an explicit "synced" (server accepted it) marks it done.
+export function statusFor(workout, requested, previous) {
+  if (requested === "synced") return "synced";
+  if (!workout.finishedAt) return "draft";
+  return previous === "synced" && requested !== "pending" ? "synced" : "pending";
+}
+// Anything finished that the server hasn't accepted needs to be sent.
+export const needsSync = entry => !!entry.workout.finishedAt && entry.status !== "synced";

@@ -52,6 +52,13 @@ export function buildBrief({garmin, workouts, date, now, notes = []}) {
   if (strain.length >= 2) flag("amber", `Recovery strain (${strain.join("; ")}). Yellow-light: lower-body lifts 3→2 sets, hold loads, squat→leg press if it doesn't feel right.`);
   else if (strain.length === 1) flag("info", `One recovery marker off: ${strain[0]}. Proceed as planned; watch warm-up feel.`);
   if (sleep.last != null && sleep.last < 6 && !strain.some(s => s.startsWith("sleep"))) flag("info", `Short sleep last night (${sleep.last} h). Fine to train; if warm-up sets feel heavy, hold loads rather than chase reps.`);
+  // Per-metric coverage: a missing metric must be reported, never silently skip its check.
+  if (anchor) for (const [label, m, field] of [["HRV", hrv, "overnight_hrv_ms"], ["Resting HR", rhr, "resting_hr_bpm"], ["Sleep", sleep, "sleep_seconds"]]) {
+    const recentN = values(recent3, field).length;
+    if (!recentN) notes.push(`${label}: no readings in the last 3 nights, so its recovery check is off.`);
+    else if (m.n < 14) notes.push(`${label}: only ${m.n} baseline days (need 14), so its recovery check is off.`);
+    else if (recentN < 3) notes.push(`${label}: 3-day value uses ${recentN} of 3 nights.`);
+  }
   if (!values(range(end, 7), "weight_kg").length) notes.push("No weigh-ins in the last 7 days: check the Index scale is syncing to this Garmin account.");
 
   // ---------- Running load ----------
@@ -63,12 +70,14 @@ export function buildBrief({garmin, workouts, date, now, notes = []}) {
   const runEnd = move(date, -1) < now ? move(date, -1) : now;
   const week = range(runEnd, 7), prior = range(move(runEnd, -7), 7);
   const runs = runsIn(week), priorRuns = runsIn(prior);
-  const miles = rs => round(rs.reduce((s, a) => s + (a.distance_m || 0), 0) / MI, 1);
+  const meters = rs => rs.reduce((s, a) => s + (a.distance_m || 0), 0);
+  const miles = rs => round(meters(rs) / MI, 1);   // display only; compare raw meters
   const zoneShare = rs => {const z = [0, 0, 0, 0, 0]; rs.forEach(a => (a.hr_zone_seconds || []).forEach((v, i) => z[i] += v)); const t = z.reduce((a, b) => a + b, 0); return t ? z.map(v => Math.round(v / t * 100)) : null;};
   const easyZones = zoneShare(runs.filter(a => ![4, 6].includes(new Date(a.date).getUTCDay())));   // not Thu quality / Sat long
   if (easyZones && easyZones[2] + easyZones[3] + easyZones[4] > 35) flag("amber", `Easy runs ran hot: ${easyZones[2] + easyZones[3] + easyZones[4]}% of easy-run time in Z3+ (target ≲20%). Slow easy days down; protect Thursday quality and Saturday long run.`);
   const m1 = miles(runs), m0 = miles(priorRuns);
-  if (m0 > 0 && m1 > m0 * 1.15) flag("info", `Mileage up ${Math.round((m1 / m0 - 1) * 100)}% week over week (${m0} → ${m1} mi). No added leg volume and no leg-load increases this week.`);
+  const d1 = meters(runs), d0 = meters(priorRuns);
+  if (d0 > 0 && d1 > d0 * 1.15) flag("info", `Mileage up ${Math.round((d1 / d0 - 1) * 100)}% week over week (${m0} → ${m1} mi). No added leg volume and no leg-load increases this week.`);
   const rated = acts.filter(a => a.date >= move(date, -10) && a.feel != null).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
   const weak = rated.filter(a => a.feel <= 25).length;
   if (weak >= 2) flag("amber", `Felt weak in ${weak} of the last ${rated.length} rated sessions (Garmin feel). Treat as a recovery signal alongside sleep/HRV.`);

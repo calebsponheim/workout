@@ -148,7 +148,8 @@ progress::-moz-progress-bar{background:var(--hatch)}
 .rir button,.seg button{min-width:0;min-height:44px;color:var(--t3);font-size:var(--m)}
 .rir button+button,.seg button+button{border-left:var(--px) solid var(--t1)}
 .rir button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--t4);color:var(--bg)}
-.seg{grid-template-columns:7.5em repeat(var(--n,3),minmax(0,1fr))}
+.seg{grid-template-columns:9em repeat(3,minmax(0,1fr))}
+.seg.n2{grid-template-columns:9em repeat(2,minmax(0,1fr))}
 .seg button{font-size:var(--s)}
 .card-tools{display:flex;flex-wrap:wrap;gap:0 16px;margin-top:4px}
 .text-button{padding:0 2px;color:var(--t3)}
