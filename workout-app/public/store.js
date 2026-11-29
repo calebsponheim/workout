@@ -21,7 +21,14 @@ async function operation(mode,action) {
 }
 
 export const all=()=>operation("readonly",store=>store.getAll());
-export const save=entry=>operation("readwrite",store=>store.put({...entry,date:entry.workout.date}));
+// Read-check-write in one transaction: an unfinished snapshot (e.g. from a stale second
+// tab) never replaces a finished record, so a finished workout can't be lost locally.
+export const save=entry=>operation("readwrite",store=>{
+  const existing=store.get(entry.workout.date);
+  existing.onsuccess=()=>{if(shouldReplace(existing.result,entry)) store.put({...entry,date:entry.workout.date});};
+  return existing;
+});
+export const shouldReplace=(existing,incoming)=>!(existing?.workout?.finishedAt&&!incoming.workout.finishedAt);
 export const clear=()=>operation("readwrite",store=>store.clear());
 
 // Local entry status. A finished workout is never demoted to draft by a later save;

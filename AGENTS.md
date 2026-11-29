@@ -40,7 +40,8 @@ npm test              # node:test suite (normalize + Worker retry/409, plan help
 
 - A workout payload is validated in `src/index.js#normalize` against `prescription(date)`. Any new field on a session or exercise must be added to **both** `plan.js` (creation + `upgrade()` for sessions already stored on phones) **and** `normalize`, or syncs fail with 400.
 - `normalize` output is stored verbatim. Keep it deterministic: rebuild lists from the plan, don't echo arbitrary client fields. Conflicts compare athlete-entered data (`src/normalize.js#isRetryOf`), not payload bytes, so adding a field or rewording plan text never breaks retries, while a divergent copy still gets a 409.
-- Local status (`public/store.js#statusFor`/`needsSync`): a finished workout stays queued until the server accepts it; no save may demote it to draft.
+- Local status (`public/store.js#statusFor`/`needsSync`): a finished workout stays queued until the server accepts it; no save may demote it to draft, and `store.save` refuses (inside one IndexedDB transaction) to replace a finished record with an unfinished snapshot.
+- Known limitation: no cross-tab coordination. Two tabs editing the same day can diverge; the server 409s a divergent copy and the phone keeps it, but there's no merge UI.
 - Brief flags compare raw (unrounded) values; round only for display.
 - Checklists (`warmup`, `cooldown`) are stored as `[{id, done}]` and rebuilt from `warmupFor(date)` / `cooldownFor(date)` on the server. Renaming an item's `id` orphans old history; changing `name`/`dose` is safe.
 - `checkin` = `{knee: none|niggle|pain|null, dizzy: bool|null}`, set in the Finish sheet. Effort (RPE) is *not* duplicated in the app; it comes from the Garmin rating.

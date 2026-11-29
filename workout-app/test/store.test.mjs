@@ -24,3 +24,36 @@ test("anything finished and not synced is queued, whatever its stored status", (
   assert.equal(needsSync({workout:done, status:"synced"}), false);
   assert.equal(needsSync({workout:open, status:"draft"}), false);
 });
+
+import {shouldReplace, save} from "../public/store.js";
+
+test("an unfinished snapshot never replaces a finished record (stale tab)", () => {
+  const finished = {workout:{finishedAt:"2026-11-30T14:00:00Z"}, status:"pending"};
+  assert.equal(shouldReplace(finished, {workout:{finishedAt:null}, status:"draft"}), false);
+  assert.equal(shouldReplace(finished, {workout:{finishedAt:"2026-11-30T14:00:00Z"}, status:"synced"}), true);
+  assert.equal(shouldReplace({workout:{finishedAt:null}}, {workout:{finishedAt:null}}), true);
+  assert.equal(shouldReplace(undefined, {workout:{finishedAt:null}}), true);
+});
+
+test("save() checks the stored record inside the same transaction", async () => {
+  // Minimal IndexedDB double: one object store keyed by date.
+  const data = new Map([["2026-11-30", {date:"2026-11-30", workout:{finishedAt:"2026-11-30T14:00:00Z"}, status:"pending"}]]);
+  globalThis.indexedDB = {open() {
+    const req = {};
+    queueMicrotask(() => {
+      req.result = {transaction() {
+        const tx = {};
+        const objectStore = {
+          get(key) {const r = {}; queueMicrotask(() => {r.result = data.get(key); r.onsuccess?.(); queueMicrotask(() => tx.oncomplete?.());}); return r;},
+          put(value) {data.set(value.date, value);},
+        };
+        tx.objectStore = () => objectStore;
+        return tx;
+      }};
+      req.onsuccess?.();
+    });
+    return req;
+  }};
+  await save({workout:{date:"2026-11-30", finishedAt:null}, status:"draft"});
+  assert.equal(data.get("2026-11-30").status, "pending");
+});
