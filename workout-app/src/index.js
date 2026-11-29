@@ -1,4 +1,4 @@
-import { prescription, warmupFor, cooldownFor } from "../public/plan.js";
+import { prescription, warmupFor, cooldownFor, KNEE } from "../public/plan.js";
 
 const MAX_PAYLOAD=48_000;
 const decoder=new TextDecoder();
@@ -88,7 +88,10 @@ function normalize(workout) {
   const warmup=checklist(warmupFor(workout.date),workout.warmup);
   const cooldown=checklist(cooldownFor(workout.date),workout.cooldown);
   if(!warmup || !cooldown) return null;
-  return {id:workout.id,date:workout.date,label:config.label,phase:config.phase,week:config.week,finishedAt:new Date(workout.finishedAt).toISOString(),warmup,cooldown,exercises};
+  const check=workout.checkin??{};
+  if(typeof check!=="object" || !(check.knee==null || KNEE.includes(check.knee)) || !(check.dizzy==null || typeof check.dizzy==="boolean")) return null;
+  const checkin={knee:check.knee??null,dizzy:check.dizzy??null};
+  return {id:workout.id,date:workout.date,label:config.label,phase:config.phase,week:config.week,finishedAt:new Date(workout.finishedAt).toISOString(),warmup,cooldown,checkin,exercises};
 }
 
 async function readBody(request) {

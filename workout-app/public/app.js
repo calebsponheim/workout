@@ -1,4 +1,4 @@
-import {today,move,formatDate,prescription,nextLift,makeSession,makeExercise,upgrade,warmupFor,cooldownFor,rampWeights,START} from "./plan.js";
+import {today,move,formatDate,prescription,nextLift,makeSession,makeExercise,upgrade,warmupFor,cooldownFor,rampWeights,KNEE,START} from "./plan.js";
 import * as disk from "./store.js";
 
 const byId=id=>document.getElementById(id);
@@ -14,8 +14,12 @@ let network=navigator.onLine?"checking":"offline";
 let message="";
 let inFlight;
 let diskFailed=false;
-let rest=null;            // {end, total} for the running rest timer
+let rest=null;            // {end, total, beeped} for the running rest timer
 let restTick;
+let wake=null;            // screen wake lock while a workout is in progress
+let audio;                // AudioContext, created on first tap (iOS requires a gesture)
+const pref=(key,fallback)=>{try{return localStorage.getItem(key)??fallback;}catch{return fallback;}};
+let sound=pref("restSound","on")==="on";
 
 const safe=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
 const countDone=workout=>workout.exercises.reduce((n,item)=>n+item.sets.filter(set=>set.done).length,0);
@@ -24,7 +28,7 @@ const recent=()=>[...new Map([...history,...Array.from(workouts).filter(([,entry
 const numberOrNull=value=>value===""?null:Number(value);
 const range=ex=>ex.min===ex.max?ex.min:`${ex.min}–${ex.max}`;
 const repsUnit=ex=>ex.unit==="seconds"?"sec":"reps";
-const restText=seconds=>seconds%60?`${seconds}s`:`${seconds/60} min`;
+const restText=seconds=>seconds<60?`${seconds}s`:seconds%60?`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}`:`${seconds/60} min`;
 const phrase=ex=>`${ex.sets.length} × ${range(ex)}${ex.unit==="seconds"?" s":""}${ex.perSide?" / side":""}`;
 const targetText=ex=>ex.unit==="lb"?ex.targetWeight===null?"Set weight":`${ex.targetWeight} lb × ${ex.targetReps}`:ex.unit==="seconds"?`${ex.targetReps} s`:`BW × ${ex.targetReps}`;
 const setText=(set,ex)=>ex.unit==="lb"?`${set.weight}×${set.reps}`:ex.unit==="seconds"?`${set.reps}s`:`${set.reps}`;
@@ -32,13 +36,51 @@ const clock=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return `${Math.floor(s/6
 const lists=()=>({warmup:warmupFor(active.date),cooldown:cooldownFor(active.date)});
 const checked=list=>active[list].filter(item=>item.done).length;
 const exerciseDone=ex=>ex.skipped||ex.sets.every(set=>set.done);
+// Logged exercise with no last-set RIR yet: progression needs it, so hold the card open.
+const rirDue=ex=>!ex.skipped&&ex.sets.every(set=>set.done)&&ex.rir===null;
+// Default weight for an unlogged set: the last weight actually used in this exercise, else the target.
+const carriedWeight=(ex,n)=>ex.sets.slice(0,n).filter(set=>set.done).at(-1)?.weight??ex.targetWeight;
+const plural=(n,word)=>`${n} ${word}${n===1?"":"s"}`;
+const shortDate=day=>formatDate(day,{weekday:"short",month:"short",day:"numeric"});
+const inProgress=()=>pane==="today"&&active&&!active.finishedAt&&active.exercises.length>0&&(countDone(active)>0||checked("warmup")>0);
+
+async function updateWake() {
+  const want=inProgress()&&document.visibilityState==="visible";
+  try {
+    if(want&&!wake&&navigator.wakeLock) {
+      wake=await navigator.wakeLock.request("screen");
+      wake.addEventListener("release",()=>{wake=null;});
+    } else if(!want&&wake) {await wake.release();wake=null;}
+  } catch {wake=null;}
+}
+
+function unlockAudio() {
+  if(!audio&&window.AudioContext) {
+    try {if(navigator.audioSession) navigator.audioSession.type="ambient";} catch {}
+    audio=new AudioContext();
+  }
+  if(audio?.state==="suspended") void audio.resume();
+}
+function beep() {
+  if(!sound||!audio) return;
+  const t=audio.currentTime;
+  for(const [offset,freq] of [[0,880],[.2,880],[.4,1320]]) {
+    const osc=audio.createOscillator(), gain=audio.createGain();
+    osc.type="square";osc.frequency.value=freq;
+    gain.gain.setValueAtTime(.0001,t+offset);
+    gain.gain.exponentialRampToValueAtTime(.2,t+offset+.01);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+offset+.15);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t+offset);osc.stop(t+offset+.16);
+  }
+}
 
 function announce(text) { byId("announcement").textContent=text; }
 
 // First card that still needs work.
 function nextOpen() {
   if(!checked("warmup") && !countDone(active)) return "warmup";
-  const i=active.exercises.findIndex(ex=>!exerciseDone(ex));
+  const i=active.exercises.findIndex(ex=>!exerciseDone(ex)||rirDue(ex));
   if(i>=0) return i;
   return checked("cooldown")<active.cooldown.length?"cooldown":null;
 }
@@ -180,11 +222,12 @@ function checklistCard(list,ordinal,title) {
 }
 
 function setRow(ex,set,i,n,kind,suggested) {
+  // Working sets suggest the last weight used, so a changed load carries to the next set.
   const warm=kind==="warmups";
   const label=warm?`W${n+1}`:String(n+1);
   const key=`${kind}-${i}-${n}`;
   const name=`${warm?"Warm-up set":"Set"} ${n+1}`;
-  const weightHint=warm?suggested??"":ex.targetWeight??"";
+  const weightHint=warm?suggested??"":carriedWeight(ex,n)??"";
   const repsHint=warm?ex.ramp?.[n]?.reps??"":ex.targetReps;
   return `<div class="set-row${set.done?" logged":""}${warm?" warm":""}" role="group" aria-label="${name}">
     <span class="set-num">${label}</span>
@@ -206,7 +249,7 @@ function exerciseBody(ex,i) {
     <p class="tip">${safe(tip)}</p>
     ${ex.skipped?"":`<div class="set-head"><span></span><span>${ex.unit==="lb"?"lb":""}</span><span>${ex.unit==="seconds"?"Sec":"Reps"}</span><span></span></div>
       ${warmRows}${ex.sets.map((set,n)=>setRow(ex,set,i,n,"sets")).join("")}
-      <div class="rir" role="group" aria-label="Reps in reserve on last set"><span>Last-set RIR</span>
+      <div class="rir${rirDue(ex)?" due":""}" role="group" aria-label="Reps in reserve on last set"><span>${rirDue(ex)?"RIR?":"Last-set RIR"}</span>
         ${[0,1,2,3,4,5].map(v=>`<button type="button" data-rir="${i}-${v}" aria-pressed="${ex.rir===v}">${v}${v===5?"+":""}</button>`).join("")}</div>`}
     <div class="card-tools">
       ${swap&&!touched&&!ex.skipped?`<button type="button" class="text-button" data-swap="${i}">Swap to ${safe(swap.name)}</button>`:""}
@@ -217,7 +260,7 @@ function exerciseBody(ex,i) {
 function exerciseCard(ex,i) {
   const done=ex.sets.filter(set=>set.done).length;
   const sub=`${phrase(ex)}${ex.optional?" · optional":""}`;
-  return card(i,String(i+1),ex.name,sub,ex.skipped?"Skipped":`${done}/${ex.sets.length}`,exerciseDone(ex)&&!ex.skipped,()=>exerciseBody(ex,i));
+  return card(i,String(i+1),ex.name,sub,ex.skipped?"Skipped":`${done}/${ex.sets.length}`,exerciseDone(ex)&&!ex.skipped&&!rirDue(ex),()=>exerciseBody(ex,i));
 }
 
 function renderToday() {
@@ -228,9 +271,12 @@ function renderToday() {
   const ended=!!session.finishedAt;
   const lifting=session.exercises.length>0;
   const next=lifting?null:nextLift(date);
-  byId("today-view").innerHTML=`<div class="datebar">
+  const stale=[...workouts.values()].map(entry=>entry.workout)
+    .filter(w=>w.date!==date&&w.date<current&&!w.finishedAt&&countDone(w)>0).sort((a,b)=>b.date.localeCompare(a.date))[0];
+  byId("today-view").innerHTML=`${stale?`<button class="banner" id="stale" type="button"><span class="key">Unfinished</span><span>${safe(shortDate(stale.date))} · ${plural(countDone(stale),"set")} · open to finish</span></button>`:""}
+  <div class="datebar">
     <button type="button" class="date-arrow prev" id="prev-day" aria-label="Previous day"></button>
-    <div><strong>${safe(formatDate(date,{weekday:"short",month:"short",day:"numeric"}))}</strong>
+    <div><strong>${safe(shortDate(date))}</strong>
       ${date===current?`<span class="date-context">Today</span>`:`<button type="button" class="date-context link" id="go-today">Back to today</button>`}</div>
     <button type="button" class="date-arrow next" id="next-day" aria-label="Next day"></button>
   </div>
@@ -242,12 +288,13 @@ function renderToday() {
     ${lifting?`<div class="hero-progress"><progress value="${done}" max="${Math.max(total,1)}" aria-label="Working sets completed"></progress><span>${done}/${total} sets</span></div>`:""}
   </section>
   ${lifting&&!ended?checklistCard("warmup","W","Warm-up")+session.exercises.map(exerciseCard).join("")+checklistCard("cooldown","C","Cool-down"):""}
-  ${ended?`<section class="empty"><h2>Saved · ${done} sets</h2><button class="button secondary" id="view-log" type="button">View in History</button></section>`:""}
-  ${next?`<button class="next-lift" id="next-lift" type="button"><small>Next lift</small><strong>${safe(prescription(next).label)} · ${safe(formatDate(next,{weekday:"short",month:"short",day:"numeric"}))}</strong><span class="chevron" aria-hidden="true"></span></button>`:""}`;
+  ${ended?`<section class="empty"><h2>Saved · ${plural(done,"set")}</h2><button class="button secondary" id="view-log" type="button">View in History</button></section>`:""}
+  ${next?`<button class="next-lift" id="next-lift" type="button"><small>Next lift</small><strong>${safe(prescription(next).label)} · ${safe(shortDate(next))}</strong><span class="chevron" aria-hidden="true"></span></button>`:""}`;
   renderDock();
   byId("prev-day").onclick=()=>go(move(date,-1));
   byId("next-day").onclick=()=>go(move(date,1));
   byId("go-today")?.addEventListener("click",()=>go(current));
+  byId("stale")?.addEventListener("click",()=>go(stale.date));
   byId("next-lift")?.addEventListener("click",()=>go(next));
   byId("view-log")?.addEventListener("click",()=>show("history"));
 }
@@ -265,7 +312,7 @@ function renderDock() {
 }
 
 function startRest(seconds) {
-  rest={end:Date.now()+seconds*1000,total:seconds*1000};
+  rest={end:Date.now()+seconds*1000,total:seconds*1000,beeped:false};
   clearInterval(restTick);
   restTick=setInterval(updateRest,500);
   renderDock();
@@ -281,6 +328,7 @@ function updateRest() {
   const text=byId("rest-text"), bar=byId("rest-bar");
   if(!text) return;
   text.textContent=left>0?`Rest ${clock(left)}`:"Rest done";
+  if(left<=0&&!rest.beeped) {rest.beeped=true;beep();}
   bar.style.transform=`scaleX(${Math.max(0,left/rest.total)})`;
   byId("rest").classList.toggle("over",left<=0);
   if(left<=-60000) stopRest();
@@ -299,9 +347,9 @@ function renderHistory() {
     const missed=workout.exercises.filter(ex=>!ex.sets.some(s=>s.done)).map(ex=>ex.name);
     const sets=countDone(workout);
     return `<details class="history-card" data-date="${workout.date}" ${expanded.has(workout.date)?"open":""}>
-    <summary><span><strong>${safe(workout.label)}</strong><small>${safe(formatDate(workout.date,{weekday:"short",month:"short",day:"numeric"}))} · Wk ${workout.week}${pending?" · on phone":""}</small></span><span>${sets} ${sets===1?"set":"sets"}</span></summary>
+    <summary><span><strong>${safe(workout.label)}</strong><small>${safe(shortDate(workout.date))} · Wk ${workout.week}${pending?" · on phone":""}</small></span><span>${sets} ${sets===1?"set":"sets"}</span></summary>
     <div class="history-detail">
-      <p class="small-note">Warm-up ${warm}/${workout.warmup?.length??0} · Cool-down ${cool}/${workout.cooldown?.length??0}</p>
+      <p class="small-note">Warm-up ${warm}/${workout.warmup?.length??0} · Cool-down ${cool}/${workout.cooldown?.length??0}${workout.checkin?.knee?` · Knee ${safe(workout.checkin.knee)}`:""}${workout.checkin?.dizzy?" · Lightheaded":""}</p>
       ${logged.map(ex=>`<section><h2>${safe(ex.name)}</h2>
         <p class="sets">${(ex.warmups||[]).filter(s=>s.done).map(s=>`<span class="chip warm">${safe(setText(s,ex))}</span>`).join("")}${ex.sets.map(s=>s.done?`<span class="chip">${safe(setText(s,ex))}</span>`:`<span class="chip miss">—</span>`).join("")}</p>
         <p>Target ${safe(targetText(ex))}${ex.rir!==null?` · RIR ${ex.rir}`:""}</p>
@@ -320,6 +368,7 @@ function render() {
   if(pane==="today") renderToday();
   else {renderDock();renderHistory();}
   syncLabel();
+  void updateWake();
 }
 
 function show(view) {
@@ -330,13 +379,32 @@ function show(view) {
   byId("main").focus({preventScroll:true});
 }
 
+function checkinFields() {
+  const c=active.checkin;
+  const seg=(field,value,label)=>`<button type="button" data-checkin="${field}:${value}" aria-pressed="${c[field]===value}">${label}</button>`;
+  return `<div class="seg" style="--n:3" role="group" aria-label="Knee"><span>Knee</span>${KNEE.map(v=>seg("knee",v,v)).join("")}</div>
+    <div class="seg" style="--n:2" role="group" aria-label="Lightheaded"><span>Lightheaded</span>${seg("dizzy",false,"no")}${seg("dizzy",true,"yes")}</div>
+    ${c.dizzy?'<p class="alert">Stop heavy sets when it happens. If it recurs, get it checked before lifting heavy again.</p>':""}`;
+}
+
 function finish() {
   const done=countDone(active);
   const remaining=countSets(active)-done;
   if(!done) return;
   const coolLeft=active.cooldown.length-checked("cooldown");
   const notes=[remaining?`${remaining} unchecked ${remaining===1?"set":"sets"} won’t be saved.`:"",coolLeft?`Cool-down ${checked("cooldown")}/${active.cooldown.length}.`:""].filter(Boolean).join(" ");
-  sheet("Finish workout?",`${notes?`<p>${notes}</p>`:""}<div class="dialog-actions">${cancel}<button id="confirm-finish" class="button primary" type="button">Save</button></div>`,close=>{
+  sheet("Finish workout",`${notes?`<p>${notes}</p>`:""}<div id="checkin">${checkinFields()}</div>
+    <div class="dialog-actions">${cancel}<button id="confirm-finish" class="button primary" type="button">Save</button></div>`,close=>{
+    byId("checkin").onclick=event=>{
+      const button=event.target.closest("[data-checkin]");
+      if(!button) return;
+      const [field,raw]=button.dataset.checkin.split(":");
+      const value=raw==="true"?true:raw==="false"?false:raw;
+      active.checkin[field]=active.checkin[field]===value?null:value;
+      void saveLocal(active);
+      byId("checkin").innerHTML=checkinFields();
+      byId("checkin").querySelector(`[data-checkin="${button.dataset.checkin}"]`)?.focus();
+    };
     byId("confirm-finish").onclick=async()=>{
       byId("confirm-finish").disabled=true;
       active.finishedAt=new Date().toISOString();
@@ -405,7 +473,7 @@ async function logSet(key,button) {
     feedback="Set unchecked. You can edit it.";
   } else {
     const reps=set.reps??(warm?ex.ramp?.[n]?.reps:ex.targetReps);
-    const weight=set.weight??(warm?rampWeights(ex)[n]:ex.targetWeight);
+    const weight=set.weight??(warm?rampWeights(ex)[n]:carriedWeight(ex,n));
     const field=name=>document.querySelector(`[data-key="${key}"][data-field="${name}"]`);
     if(ex.unit==="lb"&&!allowed(weight,0,2000,false)) {
       announce("Enter a weight between 0 and 2,000 lb.");
@@ -431,8 +499,10 @@ async function logSet(key,button) {
   }
   if(active!==workout || pane!=="today" || workout.finishedAt) return;
   announce(feedback);
+  void updateWake();
   if(set.done&&!warm) {
     if(countDone(workout)<countSets(workout)) startRest(ex.rest); else stopRest();
+    if(rirDue(ex)) {announce(`${feedback} Log reps in reserve.`);rerenderFocus(`[data-rir="${i}-${ex.rir??2}"]`);return;}
     if(exerciseDone(ex)&&advance(i)) return;
   }
   rerenderFocus(`[data-log="${key}"]`);
@@ -453,6 +523,7 @@ byId("today-view").addEventListener("click",async event=>{
     const item=active[list][Number(i)];
     item.done=!item.done;
     void saveLocal(active);
+    void updateWake();
     const complete=lists()[list].every((x,k)=>x.optional||active[list][k].done);
     if(item.done&&complete&&list==="warmup"&&advance(list)) return;
     rerenderFocus(`[data-check="${data.check}"]`);
@@ -466,8 +537,10 @@ byId("today-view").addEventListener("click",async event=>{
   } else if(data.rir!==undefined) {
     const [i,v]=data.rir.split("-").map(Number);
     const ex=active.exercises[i];
+    const wasDue=rirDue(ex);
     ex.rir=ex.rir===v?null:v;
     void saveLocal(active);
+    if(wasDue&&ex.rir!==null&&advance(i)) return;
     rerenderFocus(`[data-rir="${data.rir}"]`);
   } else if(data.skip!==undefined) {
     const i=Number(data.skip);
@@ -495,12 +568,21 @@ byId("sync").onclick=()=>{
   if(network==="auth"){location.assign("/?reauth=1");return;}
   const unsynced=[...workouts.values()].some(entry=>entry.status!=="synced"&&entry.workout.finishedAt);
   const status=message||(network==="offline"?"Offline. Finished workouts sync when you reconnect.":unsynced?"Some finished workouts are only on this phone.":"Everything is synced.");
-  sheet("Sync",`<p>${safe(status)}</p>
+  sheet("Status",`<p>${safe(status)}</p>
+    <div class="seg" style="--n:2" role="group" aria-label="Rest timer sound"><span>Rest sound</span><button type="button" id="sound-on" aria-pressed="${sound}">on</button><button type="button" id="sound-off" aria-pressed="${!sound}">off</button></div>
     <div class="dialog-actions">
       ${!demo&&!unsynced?'<button id="logout" class="button secondary" type="button">Sign out</button>':""}
       <button id="close-dialog" class="button secondary" type="button">Close</button>
       <button id="retry" class="button primary" type="button">Sync now</button></div>`,close=>{
     byId("retry").onclick=()=>{close();void sendPending();};
+    const setSound=on=>{
+      sound=on;
+      try{localStorage.setItem("restSound",on?"on":"off");}catch{}
+      byId("sound-on").setAttribute("aria-pressed",on);byId("sound-off").setAttribute("aria-pressed",!on);
+      if(on){unlockAudio();beep();}
+    };
+    byId("sound-on").onclick=()=>setSound(true);
+    byId("sound-off").onclick=()=>setSound(false);
     byId("logout")?.addEventListener("click",async()=>{
       try {
         await disk.clear();
@@ -511,6 +593,10 @@ byId("sync").onclick=()=>{
   });
 };
 window.addEventListener("online",()=>{void sendPending();});
+document.addEventListener("pointerdown",unlockAudio,{passive:true});
+// Hide the bottom dock while the iOS keyboard is up so it doesn't cover the set being edited.
+document.addEventListener("focusin",event=>{if(event.target.matches?.("input")) document.body.classList.add("typing");});
+document.addEventListener("focusout",event=>{if(event.target.matches?.("input")) document.body.classList.remove("typing");});
 window.addEventListener("offline",()=>{network="offline";syncLabel();});
 function onResume() {
   const newDate=today();
@@ -520,6 +606,7 @@ function onResume() {
     if(followToday && pane==="today" && !demo) go(current);
   }
   updateRest();
+  void updateWake();
   void sendPending();
 }
 document.addEventListener("visibilitychange",()=>{if(!document.hidden) onResume();});

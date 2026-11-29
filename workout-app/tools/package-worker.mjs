@@ -4,9 +4,11 @@ import { readdir, readFile, mkdir } from "node:fs/promises";
 
 const origin = new URL("../", import.meta.url);
 const publicDir = new URL("public/", origin);
-const types = {html:"text/html; charset=utf-8", css:"text/css; charset=utf-8", js:"text/javascript; charset=utf-8", png:"image/png", webmanifest:"application/manifest+json"};
+const types = {html:"text/html; charset=utf-8", css:"text/css; charset=utf-8", js:"text/javascript; charset=utf-8", png:"image/png", webmanifest:"application/manifest+json", woff2:"font/woff2"};
 const assets = {};
-for (const file of await readdir(publicDir)) {
+for (const entry of await readdir(publicDir,{recursive:true,withFileTypes:true})) {
+  if (!entry.isFile()) continue;
+  const file = new URL(entry.parentPath + "/" + entry.name, "file://").pathname.slice(publicDir.pathname.length);
   const type = types[file.split(".").at(-1)];
   if (!type) throw new Error("No content type for " + file);
   const bytes = await readFile(new URL(file,publicDir));

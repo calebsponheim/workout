@@ -14,7 +14,7 @@
     root.dataset.display=mode;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content",COLORS[mode]);
     const label=document.getElementById("theme-text");
-    if(label) label.textContent=mode==="el"?"EL":"E-INK";
+    if(label) label.textContent=mode==="el"?"el":"e-ink";
     document.getElementById("theme")?.setAttribute("aria-label",`Display: ${mode==="el"?"dark":"light"}. Switch to ${mode==="el"?"light":"dark"}.`);
   }
   apply(saved||system());
@@ -25,12 +25,6 @@
     document.getElementById("theme").addEventListener("click",()=>{
       saved=root.dataset.display==="el"?"eink":"el";
       try{localStorage.setItem(KEY,saved);}catch{}
-      // E-ink style full-refresh flash on switch.
-      if(!matchMedia("(prefers-reduced-motion: reduce)").matches){
-        document.body.classList.remove("refresh");
-        void document.body.offsetWidth;
-        document.body.classList.add("refresh");
-      }
       apply(saved);
     });
   });

@@ -180,10 +180,36 @@ def get_activities(garmin, start, end, parents):
                     "avg_hr_bpm": positive(item.get("averageHR")),
                     "active_sets": item.get("activeSets"),
                     "total_reps": item.get("totalReps"),
+                    "max_hr_bpm": positive(item.get("maxHR")),
+                    "avg_speed_mps": positive(item.get("averageSpeed")),
+                    "grade_adjusted_speed_mps": positive(item.get("avgGradeAdjustedSpeed")),
+                    "cadence_spm": positive(item.get("averageRunningCadenceInStepsPerMinute")),
+                    "elevation_gain_m": item.get("elevationGain"),
+                    "training_load": positive(item.get("activityTrainingLoad")),
+                    "aerobic_te": item.get("aerobicTrainingEffect"),
+                    "anaerobic_te": item.get("anaerobicTrainingEffect"),
+                    "te_label": item.get("trainingEffectLabel"),
+                    "hr_zone_seconds": [item.get(f"hrTimeInZone_{zone}") or 0 for zone in range(1, 6)],
                 }
         offset += len(page)
         if offset > 5000:
             raise SyncError("Garmin activity pagination did not finish.")
+
+
+def scale_rating(value):
+    """Garmin stores RPE and feel on a 0–100 scale in steps of 10/25; return 0–10."""
+    return round(value / 10, 1) if type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 100 else None
+
+
+def add_ratings(garmin, activities):
+    """Self-rated effort (RPE) and feel live only on the per-activity detail endpoint."""
+    for activity_id, record in activities.items():
+        if record["multisport_parent"]:
+            continue
+        summary = (garmin.get(f"/activity-service/activity/{activity_id}") or {}).get("summaryDTO") or {}
+        record["rpe"] = scale_rating(summary.get("directWorkoutRpe"))
+        feel = summary.get("directWorkoutFeel")
+        record["feel"] = feel if type(feel) in (int, float) and 0 <= feel <= 100 else None
 
 
 def sync(garmin, store, start, end):
@@ -197,7 +223,9 @@ def sync(garmin, store, start, end):
         chunk_start = start + offset * DAY
         chunk_end = min(chunk_start + 27 * DAY, end)
         store["days"].update(get_days(garmin, chunk_start, chunk_end))
-        activities.update(get_activities(garmin, chunk_start, chunk_end, parents))
+        fetched = get_activities(garmin, chunk_start, chunk_end, parents)
+        add_ratings(garmin, fetched)
+        activities.update(fetched)
     store["activities"] = activities
     store["last_sync_at"] = datetime.now(TIMEZONE).isoformat(timespec="seconds")
 
@@ -210,6 +238,7 @@ def weekly_report(store, end):
     runs = [item for item in activities if "running" in (item["type"], item["group"])]
     distances = [item["distance_m"] for item in runs if item["distance_m"] is not None]
     strength = sum(item["type"] == "strength_training" for item in activities)
+    rated = [f"{item['date'][5:]} {item['type'].replace('_', ' ')} {item['rpe']:g}" for item in sorted(activities, key=lambda a: a["date"]) if item.get("rpe") is not None]
 
     def average(field, divisor, unit):
         values = [item[field] for item in days if item.get(field) is not None]
@@ -225,6 +254,7 @@ def weekly_report(store, end):
         f"# Garmin week ending {end}", "", f"- Synced dates in this week — {len(days)}/7",
         f"- Running — {run_summary}",
         f"- Strength sessions logged — {strength_summary}",
+        f"- Self-rated effort (RPE 0–10) — {', '.join(rated) or '—'}",
         f"- Sleep — {average('sleep_seconds', 3600, 'h')}",
         f"- Overnight HRV — {average('overnight_hrv_ms', 1, 'ms')}",
         f"- HRV status — {statuses or '—'}",

@@ -13,7 +13,9 @@ Personal training system for a 15-week concurrent strength + half-marathon block
 | `workout-app/tools/make-icons.py` | Regenerates the app icons (`python3 -I tools/make-icons.py`). Flat, opaque, full-bleed: iOS 26 derives its Liquid Glass variants from it. |
 | `workout-app/public/store.js` | IndexedDB wrapper; workouts are saved on the phone first, then synced. |
 | `workout-app/src/index.js` | Worker: Access JWT check, `GET/POST /api/workouts`, server-side validation (`normalize`) against `plan.js`. |
-| `scripts/garmin_sync.py` | Garmin Connect Personal API importer → `metrics/` (stdlib only, Python ≥3.10). |
+| `scripts/garmin_sync.py` | Garmin Connect Personal API importer → `metrics/` (stdlib only, Python ≥3.10). Includes per-activity self-rated RPE/feel (detail endpoint), HR zones, pace, training effect. |
+| `workout-app/tools/brief.mjs` | **Next-workout brief**: merges Garmin + logged workouts (D1) + plan into readiness flags. `node workout-app/tools/brief.mjs --sync`. |
+| `docs/coaching-rules.md` | Rules for turning the brief into advice. Skill: `.claude/skills/next-workout`. |
 | `metrics/` | Generated, git-ignored personal health data (except its README). |
 | `docs/` | `training-plan.md` (source plan), `plan-review.md` (critique/changes), `weekly-log.md` (hand-written log template). |
 | `training-log/` | Unused starter scaffold, git-ignored. Not part of the project. |
@@ -37,6 +39,7 @@ npm run check         # syntax check — run before committing
 - A workout payload is validated in `src/index.js#normalize` against `prescription(date)`. Any new field on a session or exercise must be added to **both** `plan.js` (creation + `upgrade()` for sessions already stored on phones) **and** `normalize`, or syncs fail with 400.
 - `normalize` output is stored verbatim and compared byte-for-byte on re-send (409 conflict detection). Keep it deterministic: rebuild lists from the plan, don't echo arbitrary client fields.
 - Checklists (`warmup`, `cooldown`) are stored as `[{id, done}]` and rebuilt from `warmupFor(date)` / `cooldownFor(date)` on the server. Renaming an item's `id` orphans old history; changing `name`/`dose` is safe.
+- `checkin` = `{knee: none|niggle|pain|null, dizzy: bool|null}`, set in the Finish sheet. Effort (RPE) is *not* duplicated in the app; it comes from the Garmin rating.
 - Ramp-up sets live in `exercise.warmups` (same shape as `sets`) and are excluded from progression and set counts. Suggested weights come from `rampWeights()`; steps that would repeat or exceed the target are hidden.
 - In a session, `ex.rir` is the *logged* last-set RIR; the planned RIR comes from `prescription(date).exercises[i].rir`.
 - Dumbbell weights are per dumbbell. Barbell = 45 lb (`BAR`).
@@ -45,10 +48,15 @@ npm run check         # syntax check — run before committing
 
 - Gym-floor use on an iPhone: one hand, 44px targets, no prose that doesn't change what the user does next. Labels over sentences.
 - Everything the user does is a logged action (tap a check), not a paragraph of advice.
-- Visual language: monochrome **electroluminescent instrument** display. One ink color at four luminance tiers (`--t1` hairlines → `--t4` live values) plus "tier 5" inverted cutouts (`.key`, ink fill + background-colored text). Square corners, system monospace, uppercase labels, hatched fills for progress. No new hues; express state with tier, inversion, hatching, dashed vs solid borders, or step-blink.
-- Two displays, set as `data-display` on `<html>` by `public/theme.js` (blocking classic script, so no flash; CSP forbids inline scripts): `el` = amber phosphor on black with subtle bloom; `eink` = charcoal on matte gray with paper grain, no glow. The header `DISP` button toggles and saves the choice in `localStorage`; otherwise the system setting applies. Define tokens in both theme blocks in `styles.css`.
+- Visual language: monochrome **electroluminescent instrument** display. One ink color at four luminance tiers (`--t1` hairlines → `--t4` live values) plus "tier 5" inverted cutouts (`.key`, ink fill + background-colored text). Square corners, Departure Mono bitmap font (`public/fonts`, OFL, license in `third_party/`) at multiples of 11/3 px only (`--s/--m/--l/--xl`), borders at `--px` (one font pixel), mixed-case labels, hatched fills for progress. No glow, grain or animation; single font weight, so emphasize with inversion/size/tier, never `bold`. No new hues; express state with tier, inversion, hatching, dashed vs solid borders, or step-blink.
+- Two displays, set as `data-display` on `<html>` by `public/theme.js` (blocking classic script, so no flash; CSP forbids inline scripts): `el` = amber phosphor on black; `eink` = charcoal on matte gray. The header `DISP` button toggles and saves the choice in `localStorage`; otherwise the system setting applies. Define tokens in both theme blocks in `styles.css`.
 - Inputs stay ≥16px font size, or iOS Safari zooms on focus.
-- No web fonts: CSP is `'self'`-only and the app must work offline. The stack is `ui-monospace` (SF Mono on iPhone).
+- Fonts must be self-hosted (CSP is `'self'`-only) and listed in `sw.js` for offline use.
+- HMI behaviors to keep: later sets default to the last weight actually used; a finished exercise stays open until last-set RIR is tapped; screen wake lock while a workout is in progress; rest-end beep (toggle in the Status sheet); dock hides while typing; banner for unfinished past workouts.
+
+## Advising on workouts
+
+Use the `next-workout` skill (or follow it by hand): run the brief, apply `docs/coaching-rules.md`. Never diagnose; lightheadedness and knee pain are stop-and-check signals, not load problems. Production D1 reads need Wrangler auth; for unattended runs set `CLOUDFLARE_API_TOKEN` to a token scoped to **D1 Read** on this account.
 
 ## Training-content guardrails
 

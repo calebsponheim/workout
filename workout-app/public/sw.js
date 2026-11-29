@@ -1,5 +1,5 @@
-const NAME="workout-shell-v7";
-const FILES=["/","/styles.css","/app.js","/plan.js","/store.js","/theme.js","/manifest.webmanifest","/icon-180.png","/icon-192.png","/icon-512.png"];
+const NAME="workout-shell-v8";
+const FILES=["/","/styles.css","/app.js","/plan.js","/store.js","/theme.js","/fonts/DepartureMono-Regular.woff2","/manifest.webmanifest","/icon-180.png","/icon-192.png","/icon-512.png"];
 self.addEventListener("install",event=>event.waitUntil((async()=>{
   const cache=await caches.open(NAME);
   const items=await Promise.all(FILES.map(async path=>{

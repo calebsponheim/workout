@@ -42,6 +42,7 @@ export function warmupFor(date) {
   return [1,3].includes(new Date(date).getUTCDay()) ? [...WARMUP, POGO] : WARMUP;
 }
 export const cooldownFor = () => COOLDOWN;
+export const KNEE = ["none","niggle","pain"];
 const round5 = n => Math.round(n/5)*5;
 // Suggested ramp weights for a target; null entries are redundant (≤ previous step) and hidden unless logged.
 export function rampWeights(exercise) {
@@ -131,6 +132,7 @@ const checklist = items => items.map(({id})=>({id,done:false}));
 export function upgrade(session) {
   session.warmup ??= checklist(warmupFor(session.date));
   session.cooldown ??= checklist(cooldownFor(session.date));
+  session.checkin ??= {knee:null, dizzy:null};
   for (const ex of session.exercises) ex.warmups ??= [];
   return session;
 }
@@ -140,6 +142,6 @@ export function makeExercise(exercise, date, history) {
 export function makeSession(date, history, id = crypto.randomUUID()) {
   const plan=prescription(date);
   return {id,date,label:plan.label,phase:plan.phase,week:plan.week,finishedAt:null,
-    warmup:checklist(warmupFor(date)), cooldown:checklist(cooldownFor(date)),
+    warmup:checklist(warmupFor(date)), cooldown:checklist(cooldownFor(date)), checkin:{knee:null, dizzy:null},
     exercises:plan.exercises.map(ex=>makeExercise(ex,date,history))};
 }
