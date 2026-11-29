@@ -3,8 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f4f3ed" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#151b17" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#d6d9da">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="robots" content="noindex, nofollow">
@@ -13,13 +12,18 @@
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="icon" href="/icon-192.png">
   <link rel="stylesheet" href="/styles.css">
+  <script src="/theme.js"></script>
   <script type="module" src="/app.js"></script>
 </head>
 <body>
+  <div class="grain" aria-hidden="true"></div>
   <a class="skip-link" href="#main">Skip to workout</a>
   <header class="top"><div class="top-inner">
-    <div class="brand"><img src="/icon-192.png" alt="" width="26" height="26"><span>Workout</span></div>
-    <button id="sync" class="sync" type="button"><span class="status-dot"></span><span id="sync-text">Syncing…</span></button>
+    <div class="brand"><span class="key">WORKOUT</span></div>
+    <div class="top-controls">
+      <button id="sync" class="sync" type="button"><span class="status-dot" aria-hidden="true"></span><span id="sync-text">Syncing…</span></button>
+      <button id="theme" class="readout" type="button"><span class="key">DISP</span><span id="theme-text" class="val">E-INK</span></button>
+    </div>
   </div></header>
   <main id="main" tabindex="-1">
     <div id="today-view"></div>

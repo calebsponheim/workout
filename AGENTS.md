@@ -9,6 +9,7 @@ Personal training system for a 15-week concurrent strength + half-marathon block
 | `workout-app/` | The phone workout logger (PWA). Cloudflare Worker + D1, live at https://workout.calebsponheim.com behind Cloudflare Access. |
 | `workout-app/public/plan.js` | **Single source of truth** for the program: calendar, sessions, exercises, rep ranges, ramp-up sets, warm-up and cool-down checklists, progression rules. Shared by the browser and the Worker. |
 | `workout-app/public/app.js` | UI: Today (accordion of Warm-up → exercises → Cool-down), History, sync, rest timer. Vanilla JS, no build step. |
+| `workout-app/public/theme.js` | EL / e-ink display toggle. |
 | `workout-app/public/store.js` | IndexedDB wrapper; workouts are saved on the phone first, then synced. |
 | `workout-app/src/index.js` | Worker: Access JWT check, `GET/POST /api/workouts`, server-side validation (`normalize`) against `plan.js`. |
 | `scripts/garmin_sync.py` | Garmin Connect Personal API importer → `metrics/` (stdlib only, Python ≥3.10). |
@@ -28,7 +29,7 @@ npm run check         # syntax check — run before committing
 
 - Deploy: `npx wrangler d1 migrations apply DB --remote` (if new migrations), then `npm run deploy`. Deploying is outward-facing; ask the owner first.
 - **Bump `NAME` in `public/sw.js`** whenever any file in `public/` changes, or phones keep the old cached shell.
-- The local `.wrangler/` state sits inside Dropbox. If `wrangler dev` dies with `SQLITE_BUSY`, Dropbox is holding the file; restart the server (or pause Dropbox syncing).
+- Local D1/Miniflare state is persisted to `~/.cache/workout-wrangler` (outside Dropbox). Inside Dropbox, file syncing locked the SQLite file and crashed `wrangler dev` with `SQLITE_BUSY`.
 
 ## Data model rules (easy to break)
 
@@ -43,7 +44,10 @@ npm run check         # syntax check — run before committing
 
 - Gym-floor use on an iPhone: one hand, 44px targets, no prose that doesn't change what the user does next. Labels over sentences.
 - Everything the user does is a logged action (tap a check), not a paragraph of advice.
-- Light and dark themes via CSS custom properties in `styles.css` `:root`; add new colors as tokens in both blocks.
+- Visual language: monochrome **electroluminescent instrument** display. One ink color at four luminance tiers (`--t1` hairlines → `--t4` live values) plus "tier 5" inverted cutouts (`.key`, ink fill + background-colored text). Square corners, system monospace, uppercase labels, hatched fills for progress. No new hues; express state with tier, inversion, hatching, dashed vs solid borders, or step-blink.
+- Two displays, set as `data-display` on `<html>` by `public/theme.js` (blocking classic script, so no flash; CSP forbids inline scripts): `el` = amber phosphor on black with subtle bloom; `eink` = charcoal on matte gray with paper grain, no glow. The header `DISP` button toggles and saves the choice in `localStorage`; otherwise the system setting applies. Define tokens in both theme blocks in `styles.css`.
+- Inputs stay ≥16px font size, or iOS Safari zooms on focus.
+- No web fonts: CSP is `'self'`-only and the app must work offline. The stack is `ui-monospace` (SF Mono on iPhone).
 
 ## Training-content guardrails
 
