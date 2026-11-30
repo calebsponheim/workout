@@ -91,9 +91,9 @@ function syncLabel() {
   const pending=[...workouts.values()].some(disk.needsSync);
   const text=diskFailed?"Not saved":
     network==="auth"?"Sign in to sync":network==="conflict"?"Sync conflict":
-    network==="offline"||network==="error"?pending?"On phone":"Offline":
+    network==="offline"||network==="error"?pending?"Not synced":"Offline":
     network==="checking"||network==="syncing"?"Syncing…":
-    pending?"On phone":"Synced";
+    pending?"Not synced":"Synced";
   const element=byId("sync");
   byId("sync-text").textContent=text;
   element.dataset.status=diskFailed?"error":network;
@@ -289,10 +289,16 @@ function renderToday() {
   byId("view-log")?.addEventListener("click",()=>show("history"));
 }
 
+let dockKey="";
 function renderDock() {
   const lifting=pane==="today"&&active.exercises.length&&!active.finishedAt;
+  const done=lifting?countDone(active):0;
+  // Rebuild only when the dock's structure changes: a running rest timer keeps its
+  // element (and bar position) across the re-renders every logged tap triggers.
+  const key=!lifting?"":rest?`rest:${!!done}`:`count:${done}/${countSets(active)}`;
+  if(key===dockKey&&key) return updateRest();
+  dockKey=key;
   if(!lifting){byId("actions").innerHTML="";return;}
-  const done=countDone(active);
   byId("actions").innerHTML=`<div class="action-inner">
     ${rest?`<button class="rest" id="rest" type="button" aria-label="Rest timer, tap to dismiss"><span class="rest-bar" id="rest-bar"></span><span id="rest-text"></span></button>`:`<span class="dock-count">${done}/${countSets(active)} sets</span>`}
     <button class="button finish" id="finish" type="button" ${done?"":"disabled"}>Finish</button></div>`;
@@ -304,7 +310,7 @@ function renderDock() {
 function startRest(seconds) {
   rest={end:Date.now()+seconds*1000,total:seconds*1000,beeped:false};
   clearInterval(restTick);
-  restTick=setInterval(updateRest,500);
+  restTick=setInterval(updateRest,250);
   renderDock();
 }
 function stopRest() {
@@ -319,7 +325,9 @@ function updateRest() {
   if(!text) return;
   text.textContent=left>0?`Rest ${clock(left)}`:"Rest done";
   if(left<=0&&!rest.beeped) {rest.beeped=true;beep();}
-  bar.style.transform=`scaleX(${Math.max(0,left/rest.total)})`;
+  // Whole seconds, so the bar and the digits change together; clip (not scale) so the hatch never squeezes.
+  const fraction=Math.max(0,Math.ceil(left/1000)*1000/rest.total);
+  bar.style.clipPath=`inset(0 ${((1-fraction)*100).toFixed(2)}% 0 0)`;
   byId("rest").classList.toggle("over",left<=0);
   if(left<=-60000) stopRest();
 }
@@ -337,7 +345,7 @@ function renderHistory() {
     const missed=workout.exercises.filter(ex=>!ex.sets.some(s=>s.done)).map(ex=>ex.name);
     const sets=countDone(workout);
     return `<details class="history-card" data-date="${workout.date}" ${expanded.has(workout.date)?"open":""}>
-    <summary><span><strong>${safe(workout.label)}</strong><small>${safe(shortDate(workout.date))} · Wk ${workout.week}${pending?" · on phone":""}</small></span><span>${sets} ${sets===1?"set":"sets"}</span></summary>
+    <summary><span><strong>${safe(workout.label)}</strong><small>${safe(shortDate(workout.date))} · Wk ${workout.week}${pending?" · not synced":""}</small></span><span>${sets} ${sets===1?"set":"sets"}</span></summary>
     <div class="history-detail">
       <p class="small-note">Warm-up ${warm}/${workout.warmup?.length??0} · Cool-down ${cool}/${workout.cooldown?.length??0}${workout.checkin?.knee?` · Knee ${safe(workout.checkin.knee)}`:""}${workout.checkin?.dizzy?" · Lightheaded":""}</p>
       ${logged.map(ex=>`<section><h2>${safe(ex.name)}</h2>

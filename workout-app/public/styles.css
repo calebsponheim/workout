@@ -22,12 +22,12 @@
 @media (prefers-color-scheme:dark){:root:not([data-display]){color-scheme:dark;--ink:255,176,0;--bg:#000;--t1:rgba(var(--ink),.22);--t2:rgba(var(--ink),.64);--t3:rgba(var(--ink),.88);--wash:rgba(var(--ink),.1)}}
 :root{
   --s:14.667px;  /* 4 device px per font pixel */
-  --m:18.333px;  /* 5 */
-  --l:22px;      /* 6 */
-  --xl:36.667px; /* 10 */
+  --m:14.667px;  /* 4: emphasis comes from tier (--t4), not size */
+  --l:18.333px;  /* 5: inputs stay >=16px so iOS doesn't zoom */
+  --xl:29.333px; /* 8 */
   --px:calc(4px / 3); /* one font pixel at --s: borders sit on the same grid */
   --hatch:repeating-linear-gradient(-45deg,var(--t4) 0 2px,transparent 2px 6px);
-  --hatch-soft:repeating-linear-gradient(-45deg,var(--t2) 0 1.333px,transparent 1.333px 6px);
+  --hatch-soft:repeating-linear-gradient(-45deg,var(--t2) 0 2.667px,transparent 2.667px 8px);
   font:var(--s)/1.5 "Departure Mono",ui-monospace,"SF Mono",Menlo,monospace;
   font-synthesis:none;
   font-variant-numeric:tabular-nums;
@@ -188,8 +188,8 @@ progress::-moz-progress-bar{background:var(--hatch)}
 body.typing .dock{display:none}
 .action-inner{max-width:720px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px 4px}
 .dock-count{color:var(--t3)}
-.rest{position:relative;flex:1;max-width:260px;min-height:50px;border:var(--px) solid var(--t3);padding:var(--px);color:var(--t4);font-size:var(--l)}
-.rest-bar{position:absolute;inset:var(--px);background:var(--hatch-soft);transform-origin:left;transition:transform .5s steps(1,end)}
+.rest{position:relative;flex:1 0 auto;width:min(260px,60%);min-height:50px;border:var(--px) solid var(--t3);padding:var(--px);color:var(--t4);font-size:var(--l)}
+.rest-bar{position:absolute;inset:var(--px);background:var(--hatch-soft)}
 .rest span:last-child{position:relative;background:var(--bg);padding:0 6px}
 .rest.over{background:var(--t4);color:var(--bg)}
 .rest.over span:last-child{background:transparent}
