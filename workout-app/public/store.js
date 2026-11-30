@@ -39,4 +39,6 @@ export function statusFor(workout, requested, previous) {
   return previous === "synced" && requested !== "pending" ? "synced" : "pending";
 }
 // Anything finished that the server hasn't accepted needs to be sent.
+// A finished server copy replaces any unfinished local copy of the same day.
+export const serverWins = (local, remote) => !!remote?.finishedAt && !local?.finishedAt;
 export const needsSync = entry => !!entry.workout.finishedAt && entry.status !== "synced";

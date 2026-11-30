@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {statusFor, needsSync} from "../public/store.js";
+import {statusFor, needsSync, serverWins} from "../public/store.js";
 
 const open = {finishedAt:null}, done = {finishedAt:"2026-11-30T14:00:00Z"};
 
@@ -56,4 +56,13 @@ test("save() checks the stored record inside the same transaction", async () => 
   }};
   await save({workout:{date:"2026-11-30", finishedAt:null}, status:"draft"});
   assert.equal(data.get("2026-11-30").status, "pending");
+});
+
+test("a finished server copy replaces an unfinished local draft, never a finished local copy", () => {
+  const done = {finishedAt:"2026-11-30T13:08:21Z"}, draft = {finishedAt:null};
+  assert.equal(serverWins(draft, done), true);      // stale draft (e.g. Safari vs home-screen storage)
+  assert.equal(serverWins(undefined, done), true);  // nothing on this phone
+  assert.equal(serverWins(done, done), false);      // local finished copy stays (it may be unsynced)
+  assert.equal(serverWins(draft, undefined), false);
+  assert.equal(serverWins(draft, draft), false);
 });

@@ -78,7 +78,8 @@ function nextOpen() {
 function go(day) {
   date=day;
   message="";
-  active=upgrade(workouts.get(date)?.workout || history.get(date) || makeSession(date,recent()));
+  const local=workouts.get(date)?.workout, remote=history.get(date);
+  active=upgrade(disk.serverWins(local,remote)?adopt(remote):local||remote||makeSession(date,recent()));
   if(demo && date===START && !workouts.has(date) && !history.has(date)) {
     active.exercises[0].targetWeight=95;
   }
@@ -97,6 +98,14 @@ function syncLabel() {
   const element=byId("sync");
   byId("sync-text").textContent=text;
   element.dataset.status=diskFailed?"error":network;
+}
+
+// A finished copy from the server beats an unfinished local draft for the same day
+// (e.g. the draft came from Safari while the workout was finished in the home-screen app,
+// which iOS gives separate storage). Store it locally so the stale draft is gone for good.
+function adopt(remote) {
+  void saveLocal(remote,"synced");
+  return remote;
 }
 
 function saveLocal(workout,requested) {
@@ -129,14 +138,19 @@ async function sendPending() {
       if([0,401,403].includes(response.status)){network="auth";return;}
       if(!response.ok) throw new Error("History is temporarily unavailable.");
       const data=await response.json();
-      for(const workout of data.workouts) history.set(workout.date,upgrade(workout));
+      for(const workout of data.workouts) {
+        history.set(workout.date,upgrade(workout));
+        const local=workouts.get(workout.date)?.workout;
+        if(local&&disk.serverWins(local,workout)&&workout.date!==date) adopt(workout);
+      }
       network=conflict?"conflict":"online";
       if(problem) message=problem;
       const typing=document.activeElement instanceof HTMLInputElement;
       if(pane==="history") renderHistory();
-      if(pane==="today"&&active && !workouts.has(date) && !typing) {
+      if(pane==="today"&&active && !typing) {
         const remote=history.get(date);
-        if(remote) {active=remote;render();}
+        if(disk.serverWins(active,remote)) {active=adopt(remote);render();}
+        else if(workouts.has(date)) {/* keep the local copy */}
         else if(!active.finishedAt && countDone(active)===0 && !checked("warmup") && !demo) {
           active=makeSession(date,recent(),active.id);render();
         }
