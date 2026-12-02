@@ -25,6 +25,12 @@
     document.getElementById("theme").addEventListener("click",()=>{
       saved=root.dataset.display==="el"?"eink":"el";
       try{localStorage.setItem(KEY,saved);}catch{}
+      // E-ink style full-refresh flash (on <html>, so the fixed dock doesn't jump).
+      if(!matchMedia("(prefers-reduced-motion: reduce)").matches){
+        root.classList.remove("refresh");
+        void root.offsetWidth;
+        root.classList.add("refresh");
+      }
       apply(saved);
     });
   });

@@ -5,7 +5,8 @@
      data-display="eink" charcoal pigment on matte gray (light)
    Bitmap font on an 11 px design grid. Sizes are multiples of 11/3 px so one
    font pixel = 4/5/6/10 device pixels on 3x iPhones: crisp, visibly pixelated.
-   No glow, grain or motion: clarity first.
+   No glow or grain. Motion only as stepped instrument behavior: the rest-bar
+   crawl and the e-ink refresh flash on display switch (off with reduced motion).
    ========================================================================== */
 @font-face{font-family:"Departure Mono";src:url(/fonts/DepartureMono-Regular.woff2) format("woff2");font-display:block}
 :root,:root[data-display=eink]{
@@ -136,7 +137,7 @@ progress::-moz-progress-bar{background:var(--hatch)}
 .set-row.logged input{border-color:var(--t1)}
 .set-row.warm{min-height:48px}
 .set-row.warm .set-num{color:var(--t2);font-size:var(--s)}
-.set-row.warm input{min-height:42px;font-size:var(--m);border-style:dashed}
+.set-row.warm input{min-height:42px;border-style:dashed}
 .set-row.warm .check{height:42px;border-style:dashed}
 .set-row.warm .check[aria-pressed=true]{border-style:solid}
 .set-row.warm+.set-row:not(.warm){margin-top:6px;padding-top:6px;border-top:var(--px) solid var(--t1)}
@@ -189,7 +190,10 @@ body.typing .dock{display:none}
 .action-inner{max-width:720px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px 4px}
 .dock-count{color:var(--t3)}
 .rest{position:relative;flex:1 0 auto;width:min(260px,60%);min-height:50px;border:var(--px) solid var(--t3);padding:var(--px);color:var(--t4);font-size:var(--l)}
-.rest-bar{position:absolute;inset:var(--px);background:var(--hatch-soft)}
+/* The hatch crawls left in steps; the oversized layer shifts by exactly one hatch period (8px × √2) so the loop is seamless. */
+.rest-bar{position:absolute;inset:var(--px);overflow:hidden}
+.rest-bar::before{content:"";position:absolute;inset:0 -12px 0 0;background:var(--hatch-soft);animation:crawl 1.6s steps(8) infinite}
+@keyframes crawl{to{transform:translateX(-11.3137px)}}
 .rest span:last-child{position:relative;background:var(--bg);padding:0 6px}
 .rest.over{background:var(--t4);color:var(--bg)}
 .rest.over span:last-child{background:transparent}
@@ -229,4 +233,7 @@ dialog input,dialog select{width:100%}
   .set-head,.set-row{grid-template-columns:24px minmax(0,1fr) minmax(0,.75fr) 46px;gap:4px}
   .rir{grid-template-columns:repeat(6,minmax(0,1fr))}.rir span{grid-column:1/-1;border-right:0;border-bottom:var(--px) solid var(--t2);padding:4px 8px}
 }
-@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+/* E-ink style full refresh when the display mode is switched. */
+@keyframes refresh{0%{filter:invert(0)}30%,70%{filter:invert(1) contrast(1.1)}100%{filter:invert(0)}}
+html.refresh{animation:refresh 160ms steps(2,end)}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

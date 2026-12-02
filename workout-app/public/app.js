@@ -235,8 +235,8 @@ function setRow(ex,set,i,n,kind,suggested) {
   const repsHint=warm?ex.ramp?.[n]?.reps??"":ex.targetReps;
   return `<div class="set-row${set.done?" logged":""}${warm?" warm":""}" role="group" aria-label="${name}">
     <span class="set-num">${label}</span>
-    ${ex.unit==="lb"?`<input data-key="${key}" data-field="weight" inputmode="decimal" type="number" min="0" max="2000" step="any" aria-label="${name} weight in pounds" value="${set.weight??""}" placeholder="${weightHint}" ${set.done?"readonly":""}>`:`<span class="bodyweight">${ex.unit==="seconds"?"Timed":"BW"}</span>`}
-    <input data-key="${key}" data-field="reps" inputmode="numeric" type="number" min="1" max="3600" aria-label="${name} ${repsUnit(ex)}" value="${set.reps??""}" placeholder="${repsHint}" ${set.done?"readonly":""}>
+    ${ex.unit==="lb"?`<input data-key="${key}" data-field="weight" inputmode="decimal" type="number" min="0" max="2000" step="any" aria-label="${name} weight in pounds" value="${set.weight??""}" placeholder="${weightHint}">`:`<span class="bodyweight">${ex.unit==="seconds"?"Timed":"BW"}</span>`}
+    <input data-key="${key}" data-field="reps" inputmode="numeric" type="number" min="1" max="3600" aria-label="${name} ${repsUnit(ex)}" value="${set.reps??""}" placeholder="${repsHint}">
     <button class="check" type="button" data-log="${key}" aria-label="${set.done?"Undo":"Log"} ${name.toLowerCase()}" aria-pressed="${set.done}"><span aria-hidden="true">✓</span></button>
   </div>`;
 }
@@ -467,11 +467,31 @@ byId("today-view").addEventListener("input",event=>{
   const input=event.target;
   if(!input.dataset.key) return;
   const {kind,i,n}=parseKey(input.dataset.key);
-  const set=active.exercises[i][kind][n];
-  if(set.done) return;
-  set[input.dataset.field]=numberOrNull(input.value);
+  const ex=active.exercises[i];
+  const set=ex[kind][n];
+  const field=input.dataset.field, value=numberOrNull(input.value);
+  // A logged set can be corrected in place, but never left blank or invalid.
+  if(set.done&&!(field==="weight"?allowed(value,0,2000,false):allowed(value,1,3600,true))) return;
+  set[field]=value;
   void saveLocal(active);
+  if(set.done&&kind==="sets"&&field==="weight") refreshCarried(ex,i);
 });
+// Leaving a logged field with an invalid value shows the stored one again.
+byId("today-view").addEventListener("change",event=>{
+  const input=event.target;
+  if(!input.dataset.key) return;
+  const {kind,i,n}=parseKey(input.dataset.key);
+  const set=active.exercises[i]?.[kind]?.[n];
+  if(set?.done) input.value=set[input.dataset.field]??"";
+});
+// Later unlogged sets suggest the last weight used, so a corrected weight carries forward.
+function refreshCarried(ex,i) {
+  ex.sets.forEach((set,m)=>{
+    if(set.done) return;
+    const field=document.querySelector(`[data-key="sets-${i}-${m}"][data-field="weight"]`);
+    if(field) field.placeholder=carriedWeight(ex,m)??"";
+  });
+}
 
 async function logSet(key,button) {
   const {kind,i,n}=parseKey(key);
@@ -484,7 +504,7 @@ async function logSet(key,button) {
   let feedback;
   if(set.done) {
     set.done=false;
-    feedback="Set unchecked. You can edit it.";
+    feedback="Set unchecked.";
   } else {
     const reps=set.reps??(warm?ex.ramp?.[n]?.reps:ex.targetReps);
     const weight=set.weight??(warm?rampWeights(ex)[n]:carriedWeight(ex,n));
@@ -538,7 +558,8 @@ byId("today-view").addEventListener("click",async event=>{
     item.done=!item.done;
     void saveLocal(active);
     void updateWake();
-    const complete=lists()[list].every((x,k)=>x.optional||active[list][k].done);
+    // Advance only when nothing is left, so optional items (pogo hops) aren't skipped past.
+    const complete=active[list].every(x=>x.done);
     if(item.done&&complete&&list==="warmup"&&advance(list)) return;
     rerenderFocus(`[data-check="${data.check}"]`);
   } else if(data.all!==undefined) {
