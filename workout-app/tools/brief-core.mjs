@@ -1,6 +1,6 @@
 // Pure brief logic: (Garmin store, finished workouts, dates) -> brief object + markdown.
 // No I/O here so the flag rules are unit-testable (test/brief.test.mjs).
-import {move, prescription, makeSession, warmupFor, START, RACE} from "../public/plan.js";
+import {move, prescription, makeSession, warmupFor, START, RACE, loadOf, totalWeight} from "../public/plan.js";
 
 const MI = 1609.344;
 export const FEEL = {0:"very weak", 25:"weak", 50:"normal", 75:"strong", 100:"very strong"};
@@ -93,16 +93,18 @@ export function buildBrief({garmin, workouts, date, now, notes = []}) {
   const plan = prescription(date);
   const session = makeSession(date, finished);
   const lastFor = id => {for (const w of finished) {const ex = w.exercises.find(e => e.id === id && e.sets.some(s => s.done)); if (ex) return {date:w.date, ex};} return null;};
-  const setsText = ex => ex.sets.filter(s => s.done).map(s => ex.unit === "lb" ? `${s.weight}×${s.reps}` : ex.unit === "seconds" ? `${s.reps}s` : `${s.reps}`).join(", ");
+  // Stored weights: barbell = total incl. bar, dumbbell = per dumbbell (see plan.js LOADS).
+  const lb = (ex, w) => {const t = totalWeight(ex, w); return t === null || t === w ? `${w}` : `${w} (${t} total)`;};
+  const setsText = ex => ex.sets.filter(s => s.done).map(s => ex.unit === "lb" ? `${lb(ex, s.weight)}×${s.reps}` : ex.unit === "seconds" ? `${s.reps}s` : `${s.reps}`).join(", ");
   const lifts = session.exercises.map((ex, i) => {
     const last = lastFor(ex.id) ?? (ex.alternate ? lastFor(ex.alternate.id) : null);
     return {name:ex.name, prescription:`${ex.count} × ${ex.min === ex.max ? ex.min : `${ex.min}–${ex.max}`}${ex.perSide ? "/side" : ""}${ex.unit === "seconds" ? " s" : ""}`,
       planned_rir:plan.exercises[i].rir,   // session ex.rir is the *logged* RIR (null here)
-      app_target:ex.unit === "lb" ? (ex.targetWeight == null ? `set weight × ${ex.targetReps}` : `${ex.targetWeight} lb × ${ex.targetReps}`) : `${ex.targetReps}${ex.unit === "seconds" ? " s" : " reps"}`,
+      app_target:ex.unit === "lb" ? (ex.targetWeight == null ? `set weight × ${ex.targetReps}` : `${ex.targetWeight} lb${loadOf(ex) === "pair" ? " per dumbbell" : loadOf(ex) === "barbell" ? " total incl. bar" : ""} × ${ex.targetReps}`) : `${ex.targetReps}${ex.unit === "seconds" ? " s" : " reps"}`,
       last:last ? `${last.date} (${last.ex.name}): ${setsText(last.ex)}${last.ex.rir != null ? ` · RIR ${last.ex.rir}` : " · RIR not logged"}` : "none", legs:!!ex.legs};
   });
   for (const w of finished.slice(0, 3)) {
-    const missing = w.exercises.filter(e => e.sets.some(s => s.done) && e.rir == null).map(e => e.name);
+    const missing = w.exercises.filter(e => e.unit !== "seconds" && e.sets.some(s => s.done) && e.rir == null).map(e => e.name);
     if (missing.length) {flag("info", `RIR missing on ${w.date} for ${missing.join(", ")}: the app holds progression for those lifts.`); break;}
   }
   // Safety: scan the whole 14-day window; the most severe entry wins regardless of order.
@@ -141,7 +143,7 @@ export function renderBrief(out) {
     `## Running (7 days: ${r.last7_mi} mi, prior 7: ${r.prior7_mi} mi${r.easy_run_zone_pct ? ` · easy-run zones Z1–5 ${r.easy_run_zone_pct.join("/")}%` : ""})`,
     ...(r.runs.length ? r.runs.map(x => `- ${x.date} ${x.mi} mi @ ${f(x.pace)} (GAP ${f(x.gap)}) · HR ${f(x.avg_hr)} · ${f(x.te)} · RPE ${f(x.rpe)} · felt ${f(x.feel)}`) : ["- No runs recorded."]), "",
     "## Lifts (app target = what the app will pre-fill)",
-    ...(s.lifts.length ? s.lifts.map(l => `- **${l.name}** ${l.prescription} @ ${l.planned_rir} RIR → app target ${l.app_target} · last: ${l.last}`) : ["- Not a lifting day."]),
+    ...(s.lifts.length ? s.lifts.map(l => `- **${l.name}** ${l.prescription}${l.planned_rir == null ? " (timed hold, no RIR)" : ` @ ${l.planned_rir} RIR`} → app target ${l.app_target} · last: ${l.last}`) : ["- Not a lifting day."]),
     ...(out.strength_sessions_garmin.length ? ["", `Garmin strength sessions: ${out.strength_sessions_garmin.join("; ")}`] : []),
     ...(out.checkins.length ? ["", `Check-ins: ${out.checkins.map(c => `${c.date} knee ${f(c.knee)}${c.dizzy ? ", lightheaded" : ""}`).join("; ")}`] : []),
     ...(out.data_notes.length ? ["", "## Data gaps", ...out.data_notes.map(n => `- ${n}`)] : []),
