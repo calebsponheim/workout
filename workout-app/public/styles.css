@@ -142,6 +142,11 @@ progress::-moz-progress-bar{background:var(--hatch)}
 .set-row.warm .check[aria-pressed=true]{border-style:solid}
 .set-row.warm+.set-row:not(.warm){margin-top:6px;padding-top:6px;border-top:var(--px) solid var(--t1)}
 .bodyweight{color:var(--t2);padding-left:2px}
+/* Per-side / per-dumbbell entry with the derived total tucked in the field's corner. */
+.load{position:relative;display:block;min-width:0}
+.load .total{position:absolute;right:6px;bottom:3px;font-size:var(--s);color:var(--t2);pointer-events:none}
+.load .total:not(:empty)::before{content:"="}
+.history-detail h2 small{color:var(--t2);font-size:var(--s)}
 .rir,.seg{display:grid;grid-template-columns:auto repeat(6,minmax(0,1fr));align-items:stretch;margin-top:10px;border:var(--px) solid var(--t2)}
 .rir span,.seg span{display:flex;align-items:center;padding:0 8px;color:var(--t2);border-right:var(--px) solid var(--t2)}
 .rir.due{border-color:var(--t4)}
