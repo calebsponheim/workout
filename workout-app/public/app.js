@@ -1,4 +1,4 @@
-import {today,move,formatDate,prescription,nextLift,makeSession,makeExercise,upgrade,warmupFor,cooldownFor,rampWeights,carriedWeight,rirDue,KNEE,START} from "./plan.js";
+import {today,move,formatDate,prescription,nextLift,makeSession,makeExercise,upgrade,warmupFor,cooldownFor,rampWeights,carriedWeight,rirDue,KNEE,START,LOADS,loadOf,entryWeight,storedWeight,totalWeight} from "./plan.js";
 import * as disk from "./store.js";
 import {wakeController} from "./wake.js";
 
@@ -30,8 +30,12 @@ const range=ex=>ex.min===ex.max?ex.min:`${ex.min}–${ex.max}`;
 const repsUnit=ex=>ex.unit==="seconds"?"sec":"reps";
 const restText=seconds=>seconds<60?`${seconds}s`:seconds%60?`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}`:`${seconds/60} min`;
 const phrase=ex=>`${ex.sets.length} × ${range(ex)}${ex.unit==="seconds"?" s":""}${ex.perSide?" / side":""}`;
-const targetText=ex=>ex.unit==="lb"?ex.targetWeight===null?"Set weight":`${ex.targetWeight} lb × ${ex.targetReps}`:ex.unit==="seconds"?`${ex.targetReps} s`:`BW × ${ex.targetReps}`;
-const setText=(set,ex)=>ex.unit==="lb"?`${set.weight}×${set.reps}`:ex.unit==="seconds"?`${set.reps}s`:`${set.reps}`;
+// Weights are typed per side (barbell) or per dumbbell; the total is derived and shown beside it.
+const weightUnit=ex=>LOADS[loadOf(ex)]?.label??"lb";
+const totalText=(ex,stored)=>{const total=totalWeight(ex,stored);return total===null?"":`${total} lb total`;};
+const targetText=ex=>ex.unit==="lb"?ex.targetWeight===null?"Set weight":`${entryWeight(ex,ex.targetWeight)} ${weightUnit(ex)} × ${ex.targetReps}`:ex.unit==="seconds"?`${ex.targetReps} s hold`:`BW × ${ex.targetReps}`;
+const targetLine=ex=>[targetText(ex),ex.unit==="lb"?totalText(ex,ex.targetWeight):""].filter(Boolean).join(" · ");
+const setText=(set,ex)=>ex.unit==="lb"?`${entryWeight(ex,set.weight)}×${set.reps}`:ex.unit==="seconds"?`${set.reps}s`:`${set.reps}`;
 const clock=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;};
 const lists=()=>({warmup:warmupFor(active.date),cooldown:cooldownFor(active.date)});
 const checked=list=>active[list].filter(item=>item.done).length;
@@ -177,7 +181,7 @@ function editTargets(index) {
   const ex=active.exercises[index];
   const options=Array.from({length:ex.max-ex.min+1},(_,i)=>i+ex.min);
   sheet(ex.name,`<form id="target-form">
-      ${ex.unit==="lb"?`<label for="target-load">Weight (lb)</label><input id="target-load" type="number" min="0" max="2000" step="any" inputmode="decimal" value="${ex.targetWeight??""}" required>`:""}
+      ${ex.unit==="lb"?`<label for="target-load">Weight (${safe(LOADS[loadOf(ex)]?.long??"lb")}${LOADS[loadOf(ex)]?", lb":""})</label><input id="target-load" type="number" min="0" max="2000" step="any" inputmode="decimal" value="${entryWeight(ex,ex.targetWeight)??""}" required>`:""}
       <label for="target-reps">${ex.unit==="seconds"?"Seconds":"Reps"}${ex.perSide?" per side":""}</label>
       <select id="target-reps">${options.map(value=>`<option ${value===ex.targetReps?"selected":""}>${value}</option>`).join("")}</select>
       <div class="dialog-actions">${cancel}<button class="button primary" type="submit">Save</button></div>
@@ -185,7 +189,11 @@ function editTargets(index) {
     byId("target-form").onsubmit=event=>{
       event.preventDefault();
       const load=byId("target-load");
-      if(load) ex.targetWeight=Number(load.value);
+      if(load) {
+        const weight=storedWeight(ex,Number(load.value));
+        if(!(Number(load.value)>=0)||!allowed(weight,0,2000,false)) {announce("Enter a weight between 0 and 2,000 lb.");load.focus();return;}
+        ex.targetWeight=weight;
+      }
       ex.targetReps=Number(byId("target-reps").value);
       close();
       void saveLocal(active);
@@ -231,11 +239,13 @@ function setRow(ex,set,i,n,kind,suggested) {
   const label=warm?`W${n+1}`:String(n+1);
   const key=`${kind}-${i}-${n}`;
   const name=`${warm?"Warm-up set":"Set"} ${n+1}`;
-  const weightHint=warm?suggested??"":carriedWeight(ex,n)??"";
+  const hintStored=warm?suggested:carriedWeight(ex,n);
+  const weightHint=entryWeight(ex,hintStored)??"";
+  const total=totalWeight(ex,set.weight??hintStored);
   const repsHint=warm?ex.ramp?.[n]?.reps??"":ex.targetReps;
   return `<div class="set-row${set.done?" logged":""}${warm?" warm":""}" role="group" aria-label="${name}">
     <span class="set-num">${label}</span>
-    ${ex.unit==="lb"?`<input data-key="${key}" data-field="weight" inputmode="decimal" type="number" min="0" max="2000" step="any" aria-label="${name} weight in pounds" value="${set.weight??""}" placeholder="${weightHint}">`:`<span class="bodyweight">${ex.unit==="seconds"?"Timed":"BW"}</span>`}
+    ${ex.unit==="lb"?`<span class="load"><input data-key="${key}" data-field="weight" inputmode="decimal" type="number" min="0" max="2000" step="any" aria-label="${name} weight, pounds ${safe(LOADS[loadOf(ex)]?.long??"")}" value="${entryWeight(ex,set.weight)??""}" placeholder="${weightHint}">${totalWeight(ex,0)!==null?`<small class="total" data-total="${key}" aria-hidden="true">${total??""}</small>`:""}</span>`:`<span class="bodyweight">${ex.unit==="seconds"?"Timed":"BW"}</span>`}
     <input data-key="${key}" data-field="reps" inputmode="numeric" type="number" min="1" max="3600" aria-label="${name} ${repsUnit(ex)}" value="${set.reps??""}" placeholder="${repsHint}">
     <button class="check" type="button" data-log="${key}" aria-label="${set.done?"Undo":"Log"} ${name.toLowerCase()}" aria-pressed="${set.done}"><span aria-hidden="true">✓</span></button>
   </div>`;
@@ -247,14 +257,16 @@ function exerciseBody(ex,i) {
   const touched=ex.sets.some(set=>set.done)||ex.warmups.some(set=>set.done);
   const hints=rampWeights(ex);
   const warmRows=ex.warmups.map((set,n)=>set.done||hints[n]!==null?setRow(ex,set,i,n,"warmups",hints[n]):"").join("");
-  const tip=[`Rest ${restText(ex.rest)}`,`${planned.rir} RIR`,ex.note].filter(Boolean).join(" · ");
+  // Read the note from the plan so wording changes reach sessions already stored on the phone.
+  const spec=[planned,planned.alternate].find(item=>item?.id===ex.id)??ex;
+  const tip=[`Rest ${restText(ex.rest)}`,spec.rir===null?"":`${spec.rir} RIR`,totalText(ex,ex.targetWeight),spec.note].filter(Boolean).join(" · ");
   return `<div class="target-bar"><span><small>Target</small> <strong>${safe(targetText(ex))}</strong></span>
       <button class="pill" id="target-${i}" data-target="${i}" type="button">Edit</button></div>
     <p class="tip">${safe(tip)}</p>
-    ${ex.skipped?"":`<div class="set-head"><span></span><span>${ex.unit==="lb"?"lb":""}</span><span>${ex.unit==="seconds"?"Sec":"Reps"}</span><span></span></div>
+    ${ex.skipped?"":`<div class="set-head"><span></span><span>${ex.unit==="lb"?safe(weightUnit(ex)):""}</span><span>${ex.unit==="seconds"?"Sec":"Reps"}</span><span></span></div>
       ${warmRows}${ex.sets.map((set,n)=>setRow(ex,set,i,n,"sets")).join("")}
-      <div class="rir${rirDue(ex)?" due":""}" role="group" aria-label="Reps in reserve on last set"><span>${rirDue(ex)?"RIR?":"Last-set RIR"}</span>
-        ${[0,1,2,3,4,5].map(v=>`<button type="button" data-rir="${i}-${v}" aria-pressed="${ex.rir===v}">${v}${v===5?"+":""}</button>`).join("")}</div>`}
+      ${ex.unit==="seconds"?"":`<div class="rir${rirDue(ex)?" due":""}" role="group" aria-label="Reps in reserve on last set"><span>${rirDue(ex)?"RIR?":"Last-set RIR"}</span>
+        ${[0,1,2,3,4,5].map(v=>`<button type="button" data-rir="${i}-${v}" aria-pressed="${ex.rir===v}">${v}${v===5?"+":""}</button>`).join("")}</div>`}`}
     <div class="card-tools">
       ${swap&&!touched&&!ex.skipped?`<button type="button" class="text-button" data-swap="${i}">Swap to ${safe(swap.name)}</button>`:""}
       ${!touched?`<button type="button" class="text-button" data-skip="${i}">${ex.skipped?"Restore":"Skip"}</button>`:""}
@@ -356,16 +368,18 @@ function renderHistory() {
     const pending=workouts.has(workout.date)&&disk.needsSync(workouts.get(workout.date));
     const warm=workout.warmup?.filter(x=>x.done).length??0, cool=workout.cooldown?.filter(x=>x.done).length??0;
     const logged=workout.exercises.filter(ex=>ex.sets.some(s=>s.done));
-    const missed=workout.exercises.filter(ex=>!ex.sets.some(s=>s.done)).map(ex=>ex.name);
+    const missed=workout.exercises.filter(ex=>!ex.skipped&&!ex.sets.some(s=>s.done)).map(ex=>ex.name);
+    const skipped=workout.exercises.filter(ex=>ex.skipped).map(ex=>ex.name);
     const sets=countDone(workout);
     return `<details class="history-card" data-date="${workout.date}" ${expanded.has(workout.date)?"open":""}>
     <summary><span><strong>${safe(workout.label)}</strong><small>${safe(shortDate(workout.date))} · Wk ${workout.week}${pending?" · not synced":""}</small></span><span>${sets} ${sets===1?"set":"sets"}</span></summary>
     <div class="history-detail">
       <p class="small-note">Warm-up ${warm}/${workout.warmup?.length??0} · Cool-down ${cool}/${workout.cooldown?.length??0}${workout.checkin?.knee?` · Knee ${safe(workout.checkin.knee)}`:""}${workout.checkin?.dizzy?" · Lightheaded":""}</p>
-      ${logged.map(ex=>`<section><h2>${safe(ex.name)}</h2>
+      ${logged.map(ex=>`<section><h2>${safe(ex.name)}${ex.unit==="lb"&&LOADS[loadOf(ex)]?` <small>${safe(weightUnit(ex))}</small>`:""}</h2>
         <p class="sets">${(ex.warmups||[]).filter(s=>s.done).map(s=>`<span class="chip warm">${safe(setText(s,ex))}</span>`).join("")}${ex.sets.map(s=>s.done?`<span class="chip">${safe(setText(s,ex))}</span>`:`<span class="chip miss">—</span>`).join("")}</p>
-        <p>Target ${safe(targetText(ex))}${ex.rir!==null?` · RIR ${ex.rir}`:""}</p>
+        <p>Target ${safe(targetLine(ex))}${ex.rir!==null?` · RIR ${ex.rir}`:""}</p>
       </section>`).join("")}
+      ${skipped.length?`<p class="small-note">Skipped: ${safe(skipped.join(", "))}</p>`:""}
       ${missed.length?`<p class="small-note">Not logged: ${safe(missed.join(", "))}</p>`:""}</div></details>`;}).join(""):`<section class="empty"><h2>No finished workouts yet</h2><button class="button secondary" id="history-today" type="button">Go to Today</button></section>`}`;
   byId("history-today")?.addEventListener("click",()=>show("today"));
 }
@@ -469,9 +483,12 @@ byId("today-view").addEventListener("input",event=>{
   const {kind,i,n}=parseKey(input.dataset.key);
   const ex=active.exercises[i];
   const set=ex[kind][n];
-  const field=input.dataset.field, value=numberOrNull(input.value);
+  const field=input.dataset.field, typed=numberOrNull(input.value);
+  const value=field==="weight"?storedWeight(ex,typed):typed;
+  const total=document.querySelector(`[data-total="${input.dataset.key}"]`);
+  if(total&&field==="weight") total.textContent=totalWeight(ex,typed===null?null:value)??"";
   // A logged set can be corrected in place, but never left blank or invalid.
-  if(set.done&&!(field==="weight"?allowed(value,0,2000,false):allowed(value,1,3600,true))) return;
+  if(set.done&&!(field==="weight"?typed>=0&&allowed(value,0,2000,false):allowed(value,1,3600,true))) return;
   set[field]=value;
   void saveLocal(active);
   if(set.done&&kind==="sets"&&field==="weight") refreshCarried(ex,i);
@@ -482,14 +499,20 @@ byId("today-view").addEventListener("change",event=>{
   if(!input.dataset.key) return;
   const {kind,i,n}=parseKey(input.dataset.key);
   const set=active.exercises[i]?.[kind]?.[n];
-  if(set?.done) input.value=set[input.dataset.field]??"";
+  if(!set?.done) return;
+  const field=input.dataset.field;
+  input.value=(field==="weight"?entryWeight(active.exercises[i],set.weight):set[field])??"";
+  const total=document.querySelector(`[data-total="${input.dataset.key}"]`);
+  if(total&&field==="weight") total.textContent=totalWeight(active.exercises[i],set.weight)??"";
 });
 // Later unlogged sets suggest the last weight used, so a corrected weight carries forward.
 function refreshCarried(ex,i) {
   ex.sets.forEach((set,m)=>{
     if(set.done) return;
     const field=document.querySelector(`[data-key="sets-${i}-${m}"][data-field="weight"]`);
-    if(field) field.placeholder=carriedWeight(ex,m)??"";
+    if(field) field.placeholder=entryWeight(ex,carriedWeight(ex,m))??"";
+    const total=document.querySelector(`[data-total="sets-${i}-${m}"]`);
+    if(total&&set.weight===null) total.textContent=totalWeight(ex,carriedWeight(ex,m))??"";
   });
 }
 
@@ -509,7 +532,7 @@ async function logSet(key,button) {
     const reps=set.reps??(warm?ex.ramp?.[n]?.reps:ex.targetReps);
     const weight=set.weight??(warm?rampWeights(ex)[n]:carriedWeight(ex,n));
     const field=name=>document.querySelector(`[data-key="${key}"][data-field="${name}"]`);
-    if(ex.unit==="lb"&&!allowed(weight,0,2000,false)) {
+    if(ex.unit==="lb"&&!(allowed(weight,0,2000,false)&&entryWeight(ex,weight)>=0)) {
       announce("Enter a weight between 0 and 2,000 lb.");
       field("weight")?.focus();
       return;

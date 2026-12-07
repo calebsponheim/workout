@@ -48,7 +48,8 @@ npm test              # node:test suite (normalize + Worker retry/409, plan help
 - `checkin` = `{knee: none|niggle|pain|null, dizzy: bool|null}`, set in the Finish sheet. Effort (RPE) is *not* duplicated in the app; it comes from the Garmin rating.
 - Ramp-up sets live in `exercise.warmups` (same shape as `sets`) and are excluded from progression and set counts. Suggested weights come from `rampWeights()`; steps that would repeat or exceed the target are hidden.
 - In a session, `ex.rir` is the *logged* last-set RIR; the planned RIR comes from `prescription(date).exercises[i].rir`.
-- Dumbbell weights are per dumbbell. Barbell = 45 lb (`BAR`).
+- Stored weights never changed meaning: barbell = **total incl. the 45 lb bar** (`BAR`), dumbbell = **per dumbbell**. The UI types barbell weight **per side** and shows the derived total (`plan.js` `LOADS`, `loadOf`, `entryWeight`/`storedWeight`/`totalWeight`); `load` is looked up by id so old stored sessions work. Trap bar and machines stay "total as typed".
+- Timed holds (`unit:"seconds"`) have `rir:null`: no RIR prompt, and they progress +5 s when every set reached the target hold.
 
 ## UI principles
 
