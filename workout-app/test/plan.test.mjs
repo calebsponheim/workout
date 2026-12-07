@@ -75,3 +75,9 @@ test("face pull has a no-rope alternate; cool-down uses the standing quad stretc
   const quad = cooldownFor("2026-12-04").find(item => item.id === "couch");
   assert.equal(quad.name, "Standing quad stretch");
 });
+test("overhead press is a fixed-weight bar: total as typed, ramp at two-thirds", () => {
+  const ohp = lift("2026-12-02", "ohp");
+  assert.equal(entryWeight(ohp, 60), 60);
+  assert.equal(totalWeight(ohp, 60), null);
+  assert.deepEqual(rampWeights({...ohp, targetWeight:60}), [40]);
+});

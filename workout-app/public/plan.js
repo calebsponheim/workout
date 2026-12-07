@@ -87,7 +87,8 @@ const sessions = {
     lift("pallof","Cable Pallof press",3,10,10,60,2,{perSide:true})]},
   3: {label:"Strength B", focus:"Hinge, overhead & pull", cardio:"Evening run club · 30–40 min easy", exercises:[
     lift("rdl","Barbell Romanian deadlift",3,6,8,180,2,{legs:true, load:"barbell", ramp:BARBELL_RAMP, note:"Slow hinge", alternate:lift("trap-bar","Trap bar deadlift",3,6,8,180,2,{legs:true, ramp:BARBELL_RAMP, note:"Weight = total on the bar"})}),
-    lift("ohp","Standing overhead press",3,6,8,150,2,{load:"barbell", ramp:BARBELL_RAMP}),
+    // Fixed-weight barbell (40 lb at the gym), so the weight is the total as typed, not per side.
+    lift("ohp","Standing overhead press",3,6,8,150,2,{ramp:[{pct:2/3,reps:8}], note:"Fixed bar · total weight"}),
     lift("pull-up","Pull-up",3,8,10,120,2,{unit:"bodyweight", alternate:lift("pulldown","Lat pulldown",3,8,10,120,2)}),
     lift("split-squat","Bulgarian split squat",2,8,8,90,2,{legs:true,perSide:true,load:"pair"}),
     lift("knee-raise","Hanging knee raise",3,10,10,60,2,{unit:"bodyweight",alternate:lift("dead-bug","Dead bug",3,10,10,60,2,{unit:"bodyweight",perSide:true})})]},
