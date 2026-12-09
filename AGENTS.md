@@ -6,8 +6,8 @@ Personal training system for a 15-week concurrent strength + half-marathon block
 
 | Path | What it is |
 | --- | --- |
-| `workout-app/` | The phone workout logger (PWA). Cloudflare Worker + D1, live at https://workout.calebsponheim.com behind Cloudflare Access. |
-| `workout-app/public/plan.js` | **Single source of truth** for the program: calendar, sessions, exercises, rep ranges, ramp-up sets, warm-up and cool-down checklists, progression rules. Shared by the browser and the Worker. |
+| `../visuals/design-system/apps/workout/` | **The live phone app** since 2026-12-09: React, design-system components, ds-auth sign-in, served at https://workout.calebsponheim.com (Worker `ds-workout`). Same D1 database and payload format as the old app. Its `plan.ts` is the **single source of truth** for the program (calendar, sessions, exercises, rep ranges, ramps, checklists, progression); change the program there. |
+| `workout-app/` | The **retired** vanilla-JS app (Worker `personal-workout-log`, deployed with no route). Kept for rollback: restore the route in `wrangler.jsonc` and deploy. Its `public/plan.js` is frozen; don't edit it for program changes. The brief tools below live here. |
 | `workout-app/public/app.js` | UI: Today (accordion of Warm-up → exercises → Cool-down), History, sync, rest timer. Vanilla JS, no build step. |
 | `workout-app/public/theme.js` | EL / e-ink display toggle. |
 | `workout-app/tools/make-icons.py` | Regenerates the app icons (`python3 -I tools/make-icons.py`). Flat, opaque, full-bleed: iOS 26 derives its Liquid Glass variants from it. |
@@ -15,7 +15,7 @@ Personal training system for a 15-week concurrent strength + half-marathon block
 | `workout-app/src/index.js` | Worker: Access JWT check, `GET/POST /api/workouts`. A re-POST is a success only if `isRetryOf` (same id **and** same athlete-entered data, compared on the fields the stored copy has); anything else is a 409 and the phone keeps its copy. |
 | `workout-app/src/normalize.js` | Server-side validation/canonicalization of a finished workout against `plan.js`. |
 | `scripts/garmin_sync.py` | Garmin Connect Personal API importer → `metrics/` (stdlib only, Python ≥3.10). Includes per-activity self-rated RPE/feel (detail endpoint), HR zones, pace, training effect. |
-| `workout-app/tools/brief.mjs` | **Next-workout brief** CLI (I/O); rules live in pure `tools/brief-core.mjs` (tested): merges Garmin + logged workouts (D1) + plan into readiness flags. `node workout-app/tools/brief.mjs --sync`. |
+| `workout-app/tools/brief.mjs` | **Next-workout brief** CLI (I/O); rules live in pure `tools/brief-core.mjs` (tested): merges Garmin + logged workouts (D1) + plan into readiness flags. `node workout-app/tools/brief.mjs --sync`. Reads the live `plan.ts` through `tools/plan.mjs` (Node ≥ 22.18; `WORKOUT_PLAN` overrides the path). |
 | `docs/coaching-rules.md` | Rules for turning the brief into advice. Skill: `.claude/skills/next-workout`. |
 | `metrics/` | Generated, git-ignored personal health data (except its README). |
 | `docs/` | `training-plan.md` (source plan), `plan-review.md` (critique/changes), `weekly-log.md` (hand-written log template). |

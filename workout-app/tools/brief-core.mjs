@@ -1,6 +1,6 @@
 // Pure brief logic: (Garmin store, finished workouts, dates) -> brief object + markdown.
 // No I/O here so the flag rules are unit-testable (test/brief.test.mjs).
-import {move, prescription, makeSession, warmupFor, START, RACE, loadOf, totalWeight} from "../public/plan.js";
+import {move, prescription, makeSession, warmupFor, START, RACE, loadOf, totalWeight} from "./plan.mjs";
 
 const MI = 1609.344;
 export const FEEL = {0:"very weak", 25:"weak", 50:"normal", 75:"strong", 100:"very strong"};
@@ -93,7 +93,7 @@ export function buildBrief({garmin, workouts, date, now, notes = []}) {
   const plan = prescription(date);
   const session = makeSession(date, finished);
   const lastFor = id => {for (const w of finished) {const ex = w.exercises.find(e => e.id === id && e.sets.some(s => s.done)); if (ex) return {date:w.date, ex};} return null;};
-  // Stored weights: barbell = total incl. bar, dumbbell = per dumbbell (see plan.js LOADS).
+  // Stored weights: barbell = total incl. bar, dumbbell = per dumbbell (see plan.ts LOADS).
   const lb = (ex, w) => {const t = totalWeight(ex, w); return t === null || t === w ? `${w}` : `${w} (${t} total)`;};
   const setsText = ex => ex.sets.filter(s => s.done).map(s => ex.unit === "lb" ? `${lb(ex, s.weight)}×${s.reps}` : ex.unit === "seconds" ? `${s.reps}s` : `${s.reps}`).join(", ");
   const lifts = session.exercises.map((ex, i) => {

@@ -13,7 +13,7 @@ import {readFileSync, existsSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {homedir} from "node:os";
 import {join} from "node:path";
-import {today, prescription, nextLift} from "../public/plan.js";
+import {today, prescription, nextLift} from "./plan.mjs";
 import {buildBrief, renderBrief} from "./brief-core.mjs";
 
 const APP = fileURLToPath(new URL("..", import.meta.url));

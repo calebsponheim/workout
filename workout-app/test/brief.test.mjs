@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {buildBrief} from "../tools/brief-core.mjs";
-import {move} from "../public/plan.js";
+import {move} from "../tools/plan.mjs";
 import {finishedWorkout} from "./helpers.mjs";
 
 const nights = (end, n, fields = {overnight_hrv_ms:55, resting_hr_bpm:54, sleep_seconds:7.6 * 3600}) =>
