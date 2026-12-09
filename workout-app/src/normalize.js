@@ -1,6 +1,7 @@
 import { prescription, warmupFor, cooldownFor, KNEE } from "../public/plan.js";
 
 const numberIn=(x,min,max)=>typeof x==="number" && Number.isFinite(x) && x>=min && x<=max;
+const MAX_RAMP=6; // ramp-up slots accepted per exercise, including ones left by an older, longer plan
 const integerIn=(x,min,max)=>Number.isInteger(x) && numberIn(x,min,max);
 
 // Rebuild a checklist from the plan, keeping only the client's done flags.
@@ -34,8 +35,11 @@ export function normalize(workout) {
       return {done:true,reps:set.reps,weight:standard.unit==="lb"?set.weight:null};
     });
     if(sets.includes(null)) return null;
-    const ramp=entry.warmups??[];
-    if(!Array.isArray(ramp) || ramp.length>standard.ramp.length) return null;
+    // A session started under an older plan can carry more ramp slots than the plan has now
+    // (overhead press went 3 → 1). Keep logged ones; drop unused slots past the plan's length.
+    let ramp=entry.warmups??[];
+    if(!Array.isArray(ramp) || ramp.length>MAX_RAMP) return null;
+    while(ramp.length>standard.ramp.length && ramp.at(-1)?.done!==true) ramp=ramp.slice(0,-1);
     const warmups=ramp.map(set=>{
       if(set?.done!==true) return {reps:integerIn(set?.reps,1,50)?set.reps:null,weight:null,done:false};
       if(!integerIn(set.reps,1,50) || (standard.unit==="lb" && !numberIn(set.weight,0,2000))) return null;

@@ -85,3 +85,19 @@ test("an identical re-POST succeeds", async () => {
   assert.equal((await worker.fetch(post(w), env(db))).status, 200);
   assert.equal((await worker.fetch(post(w), env(db))).status, 200);
 });
+
+// A session started before a plan change shortened its ramp (e.g. overhead press 3 → 1 step)
+// still syncs: logged ramp sets are kept, unused extra slots are dropped.
+test("accepts ramp slots left over from an older, longer ramp", () => {
+  const w = finishedWorkout("2026-12-09", {finishedAt:"2026-12-09T14:00:00.000Z"});
+  const ohp = w.exercises.findIndex(ex => ex.id === "ohp");
+  w.exercises[ohp].warmups = [{reps:8, weight:45, done:true}, {reps:null, weight:null, done:false}, {reps:null, weight:null, done:false}];
+  let out = normalize(structuredClone(w));
+  assert.ok(out);
+  assert.deepEqual(out.exercises[ohp].warmups, [{reps:8, weight:45, done:true}]);
+  w.exercises[ohp].warmups[2] = {reps:3, weight:60, done:true};
+  out = normalize(structuredClone(w));
+  assert.equal(out.exercises[ohp].warmups.length, 3);
+  w.exercises[ohp].warmups = Array.from({length:20}, () => ({reps:5, weight:45, done:true}));
+  assert.equal(normalize(w), null);
+});
