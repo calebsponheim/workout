@@ -9,12 +9,9 @@
   "upload_source_maps": true,
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [
-    {
-      "pattern": "workout.calebsponheim.com",
-      "custom_domain": true
-    }
-  ],
+  // workout.calebsponheim.com now belongs to ds-workout (design-system repo, apps/workout).
+  // To roll back, restore this route and deploy.
+  "routes": [],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
