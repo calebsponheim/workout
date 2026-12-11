@@ -142,7 +142,8 @@ def get_days(garmin, start, end):
     for item in sorted(rows(weight), key=lambda entry: entry.get("timestampGMT") or entry.get("date") or 0):
         day = days.get(item["calendarDate"])
         if day is not None and "weight_kg" not in day and positive(item.get("weight")):
-            day.update(weight_kg=item["weight"], body_fat_pct=positive(item.get("bodyFat")))
+            # Garmin's weight service reports grams.
+            day.update(weight_kg=item["weight"] / 1000, body_fat_pct=positive(item.get("bodyFat")))
     return days
 
 
